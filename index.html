@@ -89,7 +89,7 @@ th{font-size:12px;color:var(--muted);font-weight:600;background:var(--bg);positi
 .labtbl td:first-child,.labtbl th:first-child{text-align:left;position:sticky;left:0;background:var(--panel);font-weight:600}
 .labtbl th:first-child{background:var(--bg)}
 .scrollx{overflow-x:auto}
-.up{color:var(--bad)}.down{color:var(--accent)}
+.up{color:var(--bad)}.down{color:var(--accent)}.neu{color:var(--muted)}
 .empty{color:var(--muted);text-align:center;padding:24px}
 .chk{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}
 .chk input{width:auto;margin-top:3px}
@@ -144,6 +144,27 @@ dialog::backdrop{background:rgba(10,14,25,.45)}
   .print-only{display:block!important}
 }
 .print-only{display:none}
+.labtbl td.lk{cursor:pointer;color:var(--accent)}
+.labtbl td.lk:hover{text-decoration:underline}
+.labtbl .chart-ic{font-size:11px;opacity:.55}
+.labtbl tr.calc td{background:var(--accent-soft)}
+.labtbl tr.calc td.lk{font-style:italic}
+.kpi-btn{cursor:pointer;border-color:var(--accent);background:var(--accent-soft)}
+.kpi-btn .v small{font-size:11px;font-weight:500;color:var(--muted)}
+.chart{width:100%;height:auto;display:block}
+.chart .cg{stroke:var(--line);stroke-width:1}
+.chart .ct{fill:var(--muted);font-size:12px}
+.chart .ct.cu{font-style:italic}
+.chart .cl{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.chart .ca{fill:var(--accent);opacity:.08}
+.chart .cd{fill:var(--panel);stroke:var(--accent);stroke-width:2.5}
+.chart .cd.cdu{stroke-dasharray:2 2}
+.chart .cd.sel{fill:var(--accent)}
+.chart .cp{cursor:pointer}
+.chart .cv{fill:var(--ink);font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.chart .cv.last{font-size:14px}
+.chart-read{min-height:24px;margin-top:6px}
+.chart-read .big{font-size:17px;font-weight:700}
 </style>
 </head>
 <body>
@@ -220,12 +241,28 @@ function newPatient(){return {id:uid(),estado:'activo',nombre:'',rut:'',cama:'',
 
 /* Cálculos clínicos */
 function lastLab(p,k){const l=[...p.labs].sort(byDateDesc).find(x=>num(x.v[k])!=null);return l?{v:num(l.v[k]),fecha:l.fecha}:null;}
+/* Función renal: CKD-EPI 2021 (sin raza) y Cockcroft-Gault */
+function ckdepi(scr,edad,sexo){if(!scr||!edad||!sexo)return null;const F=sexo==='F',k=F?0.7:0.9,a=F?-0.241:-0.302,r=scr/k;
+  return 142*Math.pow(Math.min(r,1),a)*Math.pow(Math.max(r,1),-1.2)*Math.pow(0.9938,edad)*(F?1.012:1);}
+function cockcroft(scr,edad,sexo,peso){if(!scr||!edad||!sexo||!peso)return null;return ((140-edad)*peso)/(72*scr)*(sexo==='F'?0.85:1);}
+const DK_CKD='eGFR CKD-EPI 2021',DK_CG='ClCr Cockcroft-Gault';
+function labVal(p,l,k){
+  if(k===DK_CKD||k===DK_CG){const scr=num(l.v.Crea);if(scr==null)return null;const e=num(p.edad);
+    const v=k===DK_CKD?ckdepi(scr,e,p.sexo):cockcroft(scr,e,p.sexo,num(p.peso));return v==null?null:Math.round(v);}
+  return num(l.v[k]);
+}
 function calc(p){
   const peso=num(p.peso),talla=num(p.talla),edad=num(p.edad),r={};
   if(peso&&talla){r.imc=peso/((talla/100)**2);r.sc=Math.sqrt(peso*talla/3600);}
   if(talla&&p.sexo){const inch=talla/2.54-60;r.pi=(p.sexo==='F'?45.5:50)+2.3*inch;if(peso&&peso>1.2*r.pi)r.pa=r.pi+0.4*(peso-r.pi);}
-  const cr=lastLab(p,'Crea');
-  if(cr&&peso&&edad&&p.sexo){const w=r.pa||(r.pi&&peso>r.pi?r.pi:peso);let cl=((140-edad)*peso)/(72*cr.v);if(p.sexo==='F')cl*=0.85;r.clcr=cl;r.clcrPeso=peso;}
+  const cr=lastLab(p,'Crea');r.cr=cr;
+  if(cr){
+    r.ckd=ckdepi(cr.v,edad,p.sexo);if(r.ckd!=null&&r.sc)r.ckdDes=r.ckd*r.sc/1.73;
+    r.clcr=cockcroft(cr.v,edad,p.sexo,peso);
+    if(r.pi&&peso)r.clcrPI=cockcroft(cr.v,edad,p.sexo,Math.min(peso,r.pi));
+    if(r.pa)r.clcrPA=cockcroft(cr.v,edad,p.sexo,r.pa);
+  }
+  r.faltan=[!cr&&'creatinina',!edad&&'edad',!p.sexo&&'sexo',!peso&&'peso'].filter(Boolean);
   return r;
 }
 function diaHosp(p){const d=days(p.fi,p.estado==='alta'&&p.fechaAlta?p.fechaAlta:today());return d==null?'':d+1;}
@@ -323,12 +360,14 @@ function viewPatient(p){
     <div class="kpis">
       ${kpi('Edad',p.edad?p.edad+' a':'—')}${kpi('Sexo',p.sexo||'—')}${kpi('Peso',p.peso?p.peso+' kg':'—')}${kpi('Talla',p.talla?p.talla+' cm':'—')}
       ${kpi('IMC',c.imc?c.imc.toFixed(1):'—')}${kpi('SC',c.sc?c.sc.toFixed(2)+' m²':'—')}${kpi('Peso ideal',c.pi?c.pi.toFixed(0)+' kg':'—')}${c.pa?kpi('Peso ajustado',c.pa.toFixed(0)+' kg'):''}
-      ${kpi('ClCr (C-G)',c.clcr?c.clcr.toFixed(0)+' mL/min':'—',c.clcr?'Peso real, Crea '+lastLab(p,'Crea').v:'Requiere edad, sexo, peso y Crea')}
+      ${kpiBtn(p.id,'CKD-EPI 2021',c.ckd!=null?c.ckd.toFixed(0)+' <small>mL/min/1.73m²</small>':'—')}
+      ${kpiBtn(p.id,'ClCr Cockcroft-Gault',c.clcr!=null?c.clcr.toFixed(0)+' <small>mL/min</small>':'—')}
     </div>
   </div>
   <div class="tabs">${TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="setTab('${k}')">${l}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}</div>
   ${tabBody(p)}`;
 }
+const kpiBtn=(pid,k,v)=>`<div class="kpi kpi-btn" onclick="renalInfo('${pid}')" title="Ver detalle del cálculo"><div class="k">${k} ⓘ</div><div class="v">${v}</div></div>`;
 const kpi=(k,v,t='')=>`<div class="kpi" title="${esc(t)}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
 
 function tabBody(p){
@@ -389,21 +428,89 @@ function labTable(p,limit){
   let ls=[...p.labs].sort(byDateDesc);if(limit)ls=ls.slice(0,limit);
   const keys=db.labList.filter(k=>ls.some(l=>l.v[k]!==''&&l.v[k]!=null));
   ls.forEach(l=>Object.keys(l.v).forEach(k=>{if(!keys.includes(k)&&l.v[k]!=='')keys.push(k);}));
+  const derived=ls.some(l=>num(l.v.Crea)!=null)?[DK_CKD,DK_CG]:[];
   const all=[...p.labs].sort(byDateDesc);
-  const cell=(l,k)=>{const v=l.v[k];if(v==null||v==='')return '';const i=all.indexOf(l);const prev=all.slice(i+1).find(x=>num(x.v[k])!=null);
-    let a='';if(prev&&num(v)!=null){const d=num(v)-num(prev.v[k]);if(Math.abs(d)>1e-9)a=d>0?'<span class="up">▲</span>':'<span class="down">▼</span>';}return esc(v)+a;};
+  const cell=(l,k)=>{const isD=derived.includes(k);const v=isD?labVal(p,l,k):l.v[k];if(v==null||v==='')return '';
+    const i=all.indexOf(l);const prev=all.slice(i+1).find(x=>labVal(p,x,k)!=null);
+    let a='';if(prev&&num(v)!=null){const d=num(v)-labVal(p,prev,k);if(Math.abs(d)>1e-9)a=`<span class="${isD?'neu':d>0?'up':'down'}">${d>0?'▲':'▼'}</span>`;}return esc(v)+a;};
+  const row=(k,isD)=>`<tr class="${isD?'calc':''}"><td class="lk" data-pid="${p.id}" data-k="${esc(k)}" onclick="labChart(this.dataset.pid,this.dataset.k)" title="Ver gráfico de tendencia">${esc(isD?(k===DK_CKD?'CKD-EPI 2021':'ClCr C-G'):k)} <span class="chart-ic">📈</span></td>${ls.map(l=>`<td>${cell(l,k)}</td>`).join('')}</tr>`;
+  const noSex=derived.length&&(!p.sexo||!num(p.edad));
   return `<div class="scrollx"><table class="labtbl"><thead><tr><th>Parámetro</th>${ls.map(l=>`<th style="cursor:pointer" onclick="addLab('${p.id}','${l.id}')" title="${l.fecha?'':'Control anterior importado de la planilla, sin fecha. Toca para asignarle fecha.'}">${l.fecha?fmt(l.fecha):'<span style="font-weight:400">prev. '+(l.previo||'')+'</span>'}${l.hora?' '+esc(l.hora):''}</th>`).join('')}</tr></thead>
-  <tbody>${keys.map(k=>`<tr><td>${esc(k)}</td>${ls.map(l=>`<td>${cell(l,k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  <tbody>${keys.map(k=>row(k,false)).join('')}${noSex?'':derived.map(k=>row(k,true)).join('')}</tbody></table></div>
+  ${noSex?`<div class="small" style="margin-top:6px">Completa <b>edad y sexo</b> (Editar datos) para calcular CKD-EPI y Cockcroft-Gault por cada creatinina.</div>`:''}`;
+}
+
+/* ================= Gráfico de tendencia ================= */
+function labSeries(p,k){return [...p.labs].sort(byDateDesc).reverse().map(l=>({l,v:labVal(p,l,k)})).filter(x=>x.v!=null);}
+const ptLabel=l=>l.fecha?fmt(l.fecha):'p'+(l.previo||'');
+const fmtN=v=>Math.abs(v)>=100?String(Math.round(v)):String(+v.toFixed(2));
+function niceTicks(min,max,n=4){const span=max-min||Math.abs(max)||1;const raw=span/n;const mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const step=[1,2,2.5,5,10].map(m=>m*mag).find(s=>s>=raw);const lo=Math.floor(min/step)*step,hi=Math.ceil(max/step)*step;const t=[];for(let v=lo;v<=hi+step/2;v+=step)t.push(+v.toFixed(10));return t;}
+function chartSVG(pts){
+  const W=680,H=290,L=52,R=24,T=26,B=44,n=pts.length,vals=pts.map(x=>x.v);
+  const ticks=niceTicks(Math.min(...vals),Math.max(...vals));const y0=ticks[0],y1=ticks[ticks.length-1];
+  const PX=18,X=i=>n===1?(L+W-R)/2:L+PX+i*(W-L-R-2*PX)/(n-1),Y=v=>T+(H-T-B)*(1-(v-y0)/((y1-y0)||1));
+  const step=Math.ceil(n/9);const iMin=vals.indexOf(Math.min(...vals)),iMax=vals.indexOf(Math.max(...vals));
+  const line=pts.map((x,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(x.v).toFixed(1)}`).join(' ');
+  const lbl=(i,cls)=>`<text class="cv ${cls}" x="${X(i)}" y="${Y(vals[i])-11}" text-anchor="middle">${fmtN(vals[i])}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img">
+   ${ticks.map(t=>`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" class="cg"/><text x="${L-8}" y="${Y(t)+4}" text-anchor="end" class="ct">${fmtN(t)}</text>`).join('')}
+   ${n>1?`<path d="${line} L${X(n-1)},${H-B} L${X(0)},${H-B} Z" class="ca"/><path d="${line}" class="cl"/>`:''}
+   ${pts.map((x,i)=>(i%step===0||i===n-1)?`<text x="${X(i)}" y="${H-B+18}" text-anchor="middle" class="ct ${x.l.fecha?'':'cu'}">${ptLabel(x.l)}</text>`:'').join('')}
+   ${pts.map((x,i)=>`<g class="cp" onclick="chartPick(${i})"><circle cx="${X(i)}" cy="${Y(x.v)}" r="16" fill="transparent"/><circle cx="${X(i)}" cy="${Y(x.v)}" r="${i===n-1?5.5:4}" class="cd ${x.l.fecha?'':'cdu'}"/><title>${ptLabel(x.l)}: ${fmtN(x.v)}</title></g>`).join('')}
+   ${lbl(n-1,'last')}${iMax!==n-1?lbl(iMax,''):''}${iMin!==n-1&&iMin!==iMax?lbl(iMin,''):''}
+  </svg>`;
+}
+let chartState=null;
+function chartPick(i){const {pts}=chartState;const x=pts[i],prev=pts[i-1];const el=document.getElementById('chartRead');if(!el)return;
+  const d=prev?x.v-prev.v:null;const neu=chartState.k===DK_CKD||chartState.k===DK_CG;
+  el.innerHTML=`<b>${x.l.fecha?fmtY(x.l.fecha):'Control previo '+(x.l.previo||'')+' (sin fecha)'}</b> · <span class="big">${fmtN(x.v)}</span>${d!=null&&Math.abs(d)>1e-9?` <span class="${neu?'neu':d>0?'up':'down'}">${d>0?'▲':'▼'} ${fmtN(Math.abs(d))}${prev.v?` (${d>0?'+':'−'}${Math.abs(d/prev.v*100).toFixed(0)}%)`:''}</span> vs anterior`:''}`;
+  document.querySelectorAll('.chart .cd').forEach((c,j)=>c.classList.toggle('sel',j===i));}
+function chartKeys(p){const ks=[];[...db.labList,...p.labs.flatMap(l=>Object.keys(l.v))].forEach(k=>{if(!ks.includes(k)&&labSeries(p,k).length)ks.push(k);});
+  if(p.labs.some(l=>num(l.v.Crea)!=null)&&p.sexo&&num(p.edad)){ks.push(DK_CKD,DK_CG);}return ks;}
+function chartBody(p,k){
+  const pts=labSeries(p,k);chartState={pid:p.id,k,pts};
+  if(!pts.length)return '<div class="empty">Sin valores para graficar</div>';
+  const vals=pts.map(x=>x.v),undated=pts.some(x=>!x.l.fecha);
+  return `${chartSVG(pts)}<div id="chartRead" class="chart-read"></div>
+   <div class="row small" style="gap:14px;margin-top:4px"><span>Controles: <b>${pts.length}</b></span><span>Mín: <b>${fmtN(Math.min(...vals))}</b></span><span>Máx: <b>${fmtN(Math.max(...vals))}</b></span><span>Último: <b>${fmtN(vals[vals.length-1])}</b></span></div>
+   <div class="small" style="margin-top:6px">Puntos espaciados por control (no por días)${undated?'. “p1, p2…” = controles importados sin fecha (p1 = el más reciente de ellos)':''}. Toca un punto para ver su valor.</div>`;
+}
+function labChart(pid,k){
+  const p=P(pid);const ks=chartKeys(p);const name=x=>x===DK_CKD?'CKD-EPI 2021 (calculado)':x===DK_CG?'ClCr Cockcroft-Gault (calculado)':x;
+  openDlg('Tendencia · '+p.nombre,`<select id="chartSel" style="margin-bottom:10px">${ks.map(x=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(name(x))}</option>`).join('')}</select><div id="chartBox">${chartBody(p,k)}</div>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});
+  document.getElementById('chartSel').onchange=e=>{document.getElementById('chartBox').innerHTML=chartBody(p,e.target.value);chartPick(chartState.pts.length-1);};
+  if(chartState.pts.length)chartPick(chartState.pts.length-1);
+}
+
+/* ================= Detalle función renal ================= */
+function renalInfo(pid){
+  const p=P(pid),c=calc(p),r=v=>v==null?'—':v.toFixed(0);
+  const rows=[
+    ['CKD-EPI 2021',r(c.ckd),'mL/min/1.73m²','Sin coeficiente de raza. Edad ≥ 18 años.'],
+    ['CKD-EPI 2021 desindexado',r(c.ckdDes),'mL/min','× SC/1.73 (útil para ajustar dosis). Requiere talla.'],
+    ['Cockcroft-Gault · peso real',r(c.clcr),'mL/min',p.peso?`Peso ${p.peso} kg`:''],
+    ['Cockcroft-Gault · peso ideal',r(c.clcrPI),'mL/min',c.pi?`PI ${c.pi.toFixed(0)} kg (si el peso real es menor, usa el real). Requiere talla.`:'Requiere talla.'],
+    ['Cockcroft-Gault · peso ajustado',r(c.clcrPA),'mL/min',c.pa?`PA ${c.pa.toFixed(0)} kg = PI + 0.4 × (peso − PI)`:'Solo si peso > 120% del peso ideal.'],
+  ];
+  openDlg('Función renal · '+p.nombre,`
+   ${c.faltan.length?`<div class="banner">Falta: <b>${c.faltan.join(', ')}</b>. Complétalo en “Editar datos”.</div>`:''}
+   <div class="small" style="margin-bottom:8px">Creatinina usada: <b>${c.cr?c.cr.v+' mg/dL':'—'}</b> ${c.cr?(c.cr.fecha?'del '+fmtY(c.cr.fecha):'(control sin fecha)'):''} · Edad ${esc(p.edad||'—')} · Sexo ${esc(p.sexo||'—')} · Peso ${esc(p.peso||'—')} kg · Talla ${esc(p.talla||'—')} cm</div>
+   <table><thead><tr><th>Fórmula</th><th>Resultado</th><th>Notas</th></tr></thead><tbody>
+   ${rows.map(x=>`<tr><td><b>${x[0]}</b></td><td style="white-space:nowrap"><b>${x[1]}</b> <span class="small">${x[1]==='—'?'':x[2]}</span></td><td class="small">${x[3]}</td></tr>`).join('')}
+   </tbody></table>
+   <p class="small" style="margin-top:10px">⚠ Ambas fórmulas suponen creatinina <b>estable</b>. En AKI, TRR, amputados, desnutrición severa o masa muscular muy baja pueden sobreestimar la función renal: considera ClCr medido (orina 24 h).</p>
+   ${c.cr?`<button type="button" onclick="dlg.close();labChart('${p.id}','${DK_CKD}')">📈 Ver tendencia</button>`:''}`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});
 }
 
 /* ================= Formularios ================= */
 const dlg=document.getElementById('dlg');
-function openDlg(title,body,{onSave,onDelete,saveLabel='Guardar'}){
+function openDlg(title,body,{onSave,onDelete,saveLabel='Guardar',noCancel=false}){
   document.getElementById('dlgH').textContent=title;
   document.getElementById('dlgB').innerHTML=body;
   const f=document.getElementById('dlgF');
-  f.innerHTML=`${onDelete?'<button type="button" class="danger" id="dDel">Eliminar</button><span class="spacer"></span>':''}<button type="button" id="dCancel">Cancelar</button><button type="button" class="primary" id="dOk">${saveLabel}</button>`;
-  f.querySelector('#dCancel').onclick=()=>dlg.close();
+  f.innerHTML=`${onDelete?'<button type="button" class="danger" id="dDel">Eliminar</button><span class="spacer"></span>':''}${noCancel?'':'<button type="button" id="dCancel">Cancelar</button>'}<button type="button" class="primary" id="dOk">${saveLabel}</button>`;
+  if(!noCancel)f.querySelector('#dCancel').onclick=()=>dlg.close();
   f.querySelector('#dOk').onclick=()=>{const vals=formVals();if(onSave(vals)!==false){dlg.close();render();}};
   if(onDelete)f.querySelector('#dDel').onclick=()=>{if(confirm('¿Eliminar este registro?')){onDelete();dlg.close();render();}};
   dlg.showModal();
