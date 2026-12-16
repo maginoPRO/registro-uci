@@ -687,11 +687,12 @@ async function connectSync(v){
   const err=m=>{const el=document.getElementById('syncErr');if(el)el.textContent=m;};
   if(!/^https:\/\//.test(v.url)&&!/^http:\/\/localhost/.test(v.url))return err('La URL debe empezar con https://');
   if(!v.key||!v.email||!v.pass)return err('Completa todos los campos.');
+  if(/^https?:/i.test(v.key.trim()))return err('En “Publishable key” pegaste una URL. Copia la clave que empieza con sb_publishable_ (Project Settings → API Keys).');
   if(v.k1.length<10)return err('La clave de cifrado debe tener al menos 10 caracteres.');
   if(v.k1!==v.k2)return err('Las claves de cifrado no coinciden.');
   const btn=document.getElementById('dOk');btn.disabled=true;btn.textContent='Conectando…';
   try{
-    const cfg={url:v.url.trim(),key:v.key.trim(),email:v.email.trim()};
+    const cfg={url:v.url.trim().replace(/\/(rest|auth)\/v1.*$/i,'').replace(/\/+$/,''),key:v.key.trim(),email:v.email.trim()};
     setTok(await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:cfg.email,password:v.pass})},cfg),cfg);
     cfg.k=await deriveKey(v.k1,cfg.email);
     const key=await crypto.subtle.importKey('raw',unb64(cfg.k),'AES-GCM',false,['encrypt','decrypt']);
@@ -701,7 +702,7 @@ async function connectSync(v){
     dlg.close();toast('Sincronización activada');setSync('busy');await syncNow();render();
   }catch(e){
     btn.disabled=false;btn.textContent='Conectar';
-    err(e.status===400||e.status===401?'Correo o contraseña incorrectos (o la cuenta no está confirmada).':e instanceof TypeError?'No se pudo conectar. Revisa la URL y tu conexión.':e.message);
+    err(/api key|apikey|no api key/i.test(e.message)?'La Publishable key no es válida. Cópiala de nuevo desde Supabase (Project Settings → API Keys).':/email not confirmed/i.test(e.message)?'La cuenta no está confirmada. En Supabase → Authentication → Users, crea el usuario con “Auto Confirm User”.':e.status===400||e.status===401?'Correo o contraseña incorrectos.':e instanceof TypeError?'No se pudo conectar. Revisa la URL y tu conexión.':e.message);
   }
 }
 function logoutSync(){if(!confirm('¿Desconectar este equipo? Los pacientes guardados aquí se mantienen, pero dejarán de sincronizarse.'))return;S={url:S.url,key:S.key,email:S.email};saveS();cryptoKey=null;setSync('off');dlg.close();render();}
