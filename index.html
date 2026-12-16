@@ -392,7 +392,7 @@ function labTable(p,limit){
   const all=[...p.labs].sort(byDateDesc);
   const cell=(l,k)=>{const v=l.v[k];if(v==null||v==='')return '';const i=all.indexOf(l);const prev=all.slice(i+1).find(x=>num(x.v[k])!=null);
     let a='';if(prev&&num(v)!=null){const d=num(v)-num(prev.v[k]);if(Math.abs(d)>1e-9)a=d>0?'<span class="up">▲</span>':'<span class="down">▼</span>';}return esc(v)+a;};
-  return `<div class="scrollx"><table class="labtbl"><thead><tr><th>Parámetro</th>${ls.map(l=>`<th style="cursor:pointer" onclick="addLab('${p.id}','${l.id}')">${fmt(l.fecha)}${l.hora?' '+esc(l.hora):''}</th>`).join('')}</tr></thead>
+  return `<div class="scrollx"><table class="labtbl"><thead><tr><th>Parámetro</th>${ls.map(l=>`<th style="cursor:pointer" onclick="addLab('${p.id}','${l.id}')" title="${l.fecha?'':'Control anterior importado de la planilla, sin fecha. Toca para asignarle fecha.'}">${l.fecha?fmt(l.fecha):'<span style="font-weight:400">prev. '+(l.previo||'')+'</span>'}${l.hora?' '+esc(l.hora):''}</th>`).join('')}</tr></thead>
   <tbody>${keys.map(k=>`<tr><td>${esc(k)}</td>${ls.map(l=>`<td>${cell(l,k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
