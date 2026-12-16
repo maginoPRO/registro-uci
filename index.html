@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registro UCI · Pacientes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Registro UCI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#fff; --ink:#1d2230; --muted:#667085; --line:#e3e6ec;
+  --accent:#1f6feb; --accent-soft:#e8f0fe; --ok:#1a7f37; --ok-soft:#e6f4ea;
+  --warn:#b54708; --warn-soft:#fef0e1; --bad:#c62828; --bad-soft:#fdecec;
+  --radius:10px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#12151c;--panel:#1a1e27;--ink:#e6e8ee;--muted:#98a0b3;--line:#2b3140;
+  --accent:#5b9bff;--accent-soft:#1d2a44;--ok:#4cc38a;--ok-soft:#17301f;--warn:#f0a35e;--warn-soft:#33240f;--bad:#ff7b7b;--bad-soft:#3a1a1a;}
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.ghost{border-color:transparent;background:transparent;padding:4px 8px;color:var(--muted)}
+button.ghost:hover{color:var(--ink);background:var(--accent-soft)}
+button.danger{color:var(--bad)}
+input,select,textarea{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 9px;width:100%}
+textarea{resize:vertical;min-height:70px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+h1,h2,h3{margin:0}
+.app{display:grid;grid-template-columns:290px 1fr;height:100vh}
+aside{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.brand{padding:14px 16px;border-bottom:1px solid var(--line)}
+.brand h1{font-size:16px}
+.brand small{color:var(--muted)}
+.nav{display:flex;gap:4px;padding:10px 12px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.nav button{flex:1;font-size:13px;padding:5px 6px}
+.nav button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.search{padding:10px 12px}
+.plist{overflow:auto;flex:1;padding:0 8px 8px}
+.pitem{padding:9px 10px;border-radius:8px;cursor:pointer;display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center}
+.pitem:hover{background:var(--bg)}
+.pitem.sel{background:var(--accent-soft)}
+.bed{font-weight:700;font-size:13px;text-align:center;border:1px solid var(--line);border-radius:6px;padding:3px 0;background:var(--panel)}
+.pname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psub{font-size:12px;color:var(--muted)}
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--warn-soft);color:var(--warn);font-weight:600}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.blue{background:var(--accent-soft);color:var(--accent)}
+.side-foot{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:6px;flex-wrap:wrap}
+.side-foot button{font-size:12px;padding:5px 8px}
+main{overflow:auto;min-width:0}
+.wrap{max-width:1150px;margin:0 auto;padding:20px 24px 60px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g6{grid-template-columns:repeat(6,1fr)}
+.phead h2{font-size:21px}
+.meta{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:4px}
+.meta b{color:var(--ink);font-weight:600}
+.kpis{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.kpi{border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-width:92px}
+.kpi .k{font-size:11px;color:var(--muted)}
+.kpi .v{font-weight:700;font-size:15px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:4px 0 14px;overflow-x:auto}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 12px;color:var(--muted);white-space:nowrap}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tabs .cnt{font-size:11px;background:var(--bg);border-radius:99px;padding:0 6px;margin-left:4px}
+.entry{border-left:3px solid var(--accent);padding:6px 10px 6px 12px;margin:8px 0;background:var(--bg);border-radius:0 8px 8px 0}
+.entry .when{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.entry .txt{white-space:pre-wrap}
+.entry.int{border-left-color:var(--ok)}
+.entry.cul{border-left-color:var(--warn)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;background:var(--bg);position:sticky;top:0}
+.labtbl td,.labtbl th{text-align:center;white-space:nowrap}
+.labtbl td:first-child,.labtbl th:first-child{text-align:left;position:sticky;left:0;background:var(--panel);font-weight:600}
+.labtbl th:first-child{background:var(--bg)}
+.scrollx{overflow-x:auto}
+.up{color:var(--bad)}.down{color:var(--accent)}
+.empty{color:var(--muted);text-align:center;padding:24px}
+.chk{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}
+.chk input{width:auto;margin-top:3px}
+.chk.done .t{text-decoration:line-through;color:var(--muted)}
+.chk .t{flex:1;white-space:pre-wrap}
+.board{width:100%}
+.board td{font-size:13px}
+.board tr:hover td{background:var(--bg);cursor:pointer}
+.pre{white-space:pre-wrap}
+.small{font-size:12px;color:var(--muted)}
+.banner{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:8px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+dialog{border:none;border-radius:12px;padding:0;max-width:720px;width:94vw;background:var(--panel);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(10,14,25,.45)}
+.dlg-h{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
+.dlg-b{padding:16px 18px;max-height:70vh;overflow:auto}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:8px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1}
+.menu-btn{display:none}
+.bottom-nav{display:none}
+.mcards{display:none}
+.mcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
+.mcard .top{display:flex;gap:10px;align-items:center}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr;height:100dvh}
+  main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+  .bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .bottom-nav button{flex:1;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--muted);padding:4px}
+  .bottom-nav button .i{font-size:19px;line-height:1.1}
+  .bottom-nav button.on{color:var(--accent)}
+  .bottom-nav .plus .i{background:var(--accent);color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:22px}
+  .board-wrap{display:none}
+  .mcards{display:block}
+  .g2{grid-template-columns:1fr}
+  input,select,textarea{font-size:16px}
+  .dlg-b{max-height:65dvh}
+  dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .phead .row>button:not(.menu-btn){font-size:13px;padding:5px 9px}
+  .kpi{min-width:0;flex:1 1 30%}
+  .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
+  aside{position:fixed;inset:0 25% 0 0;z-index:5;transform:translateX(-102%);transition:.2s}
+  aside.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
+  .menu-btn{display:inline-block}
+  .g4,.g6{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:1fr 1fr}
+  .wrap{padding:14px}
+}
+@media print{
+  aside,.no-print,.tabs,.side-foot{display:none!important}
+  .app{display:block;height:auto} main{overflow:visible}
+  .card{box-shadow:none;break-inside:avoid}
+  body{background:#fff;color:#000}
+  .print-only{display:block!important}
+}
+.print-only{display:none}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <div class="brand"><h1>Registro UCI</h1><small>Seguimiento de pacientes</small><div id="sidePill" style="margin-top:6px"></div></div>
+    <div class="nav">
+      <button data-view="board">Panel</button>
+      <button data-view="pend">Pendientes</button>
+      <button data-view="handoff">Entrega</button>
+    </div>
+    <div class="search">
+      <input id="q" placeholder="Buscar nombre, RUT, cama, diagnóstico…">
+      <div class="row" style="margin-top:8px">
+        <select id="filt" style="flex:1">
+          <option value="activo">Hospitalizados</option>
+          <option value="alta">Guardados (alta/traslado)</option>
+          <option value="todos">Todos</option>
+        </select>
+        <button class="primary" id="btnNew" title="Nuevo paciente">+ Nuevo</button>
+      </div>
+    </div>
+    <div class="plist" id="plist"></div>
+    <div class="side-foot">
+      <button id="btnExport" title="Descargar respaldo completo">⬇ Respaldo</button>
+      <button id="btnImport" title="Restaurar respaldo o importar CSV de Google Sheets">⬆ Importar</button>
+      <button id="btnCsv" title="Exportar a CSV (formato de tu planilla)">CSV</button>
+      <button onclick="openSync()" title="Sincronizar entre equipos">☁ Sincronizar</button>
+      <input type="file" id="file" accept=".json,.csv" hidden>
+    </div>
+  </aside>
+  <main><div class="wrap" id="view"></div></main>
+</div>
+
+<nav class="bottom-nav" id="bnav">
+  <button data-view="board"><span class="i">▦</span>Panel</button>
+  <button data-bn="list"><span class="i">☰</span>Pacientes</button>
+  <button class="plus" data-bn="new"><span class="i">+</span>Nuevo</button>
+  <button data-view="pend"><span class="i">☑</span>Pendientes</button>
+  <button data-bn="more"><span class="i">⋯</span>Más</button>
+</nav>
+<dialog id="dlg"><form method="dialog" id="dlgForm"><div class="dlg-h" id="dlgH"></div><div class="dlg-b" id="dlgB"></div><div class="dlg-f" id="dlgF"></div></form></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= Datos ================= */
+const KEY='registro-uci-v1';
+const LABS=['Hb','Leuc','RAN','PLQ','Crea','TFG','BUN','Na','K','Cl','Mg','P','Ca','BT','BD','GOT','GPT','FA','GGT','Alb','PCR','PCT','Lactato','INR','TTPK','Fibrinógeno'];
+let db=load();
+let ui={view:'board',sel:null,tab:'resumen',q:'',filt:'activo'};
+
+function load(){
+  try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.patients)return d;}catch(e){}
+  return {patients:[],labList:LABS.slice(),lastBackup:null,version:1};
+}
+function save(){db.savedAt=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(db));if(typeof scheduleSync==='function')scheduleSync();}
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const P=id=>db.patients.find(p=>p.id===id);
+function touch(p){p.updated=new Date().toISOString();save();}
+
+/* ================= Utilidades ================= */
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return iso(d);};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmt=s=>{if(!s)return'';const [y,m,d]=s.split('-');return `${d}/${m}`;};
+const fmtY=s=>{if(!s)return'';const [y,m,d]=s.split('-');return `${d}/${m}/${y}`;};
+const days=(a,b=today())=>{if(!a)return null;return Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);};
+const num=v=>{if(v===''||v==null)return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n;};
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),1800);}
+const byDateDesc=(a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.ts||0)-(a.ts||0);
+
+function newPatient(){return {id:uid(),estado:'activo',nombre:'',rut:'',cama:'',fi:today(),edad:'',sexo:'',peso:'',talla:'',alergias:'',dg:'',
+  evol:[],labs:[],labNotas:'',cultivos:[],farmacos:[],niveles:[],pendientes:[],intervenciones:[],created:new Date().toISOString(),updated:new Date().toISOString()};}
+
+/* Cálculos clínicos */
+function lastLab(p,k){const l=[...p.labs].sort(byDateDesc).find(x=>num(x.v[k])!=null);return l?{v:num(l.v[k]),fecha:l.fecha}:null;}
+function calc(p){
+  const peso=num(p.peso),talla=num(p.talla),edad=num(p.edad),r={};
+  if(peso&&talla){r.imc=peso/((talla/100)**2);r.sc=Math.sqrt(peso*talla/3600);}
+  if(talla&&p.sexo){const inch=talla/2.54-60;r.pi=(p.sexo==='F'?45.5:50)+2.3*inch;if(peso&&peso>1.2*r.pi)r.pa=r.pi+0.4*(peso-r.pi);}
+  const cr=lastLab(p,'Crea');
+  if(cr&&peso&&edad&&p.sexo){const w=r.pa||(r.pi&&peso>r.pi?r.pi:peso);let cl=((140-edad)*peso)/(72*cr.v);if(p.sexo==='F')cl*=0.85;r.clcr=cl;r.clcrPeso=peso;}
+  return r;
+}
+function diaHosp(p){const d=days(p.fi,p.estado==='alta'&&p.fechaAlta?p.fechaAlta:today());return d==null?'':d+1;}
+const activeDrugs=p=>p.farmacos.filter(f=>!f.fin);
+const openPend=p=>p.pendientes.filter(x=>!x.hecho);
+
+/* ================= Render ================= */
+function render(){
+  document.querySelectorAll('.nav button,#bnav button[data-view]').forEach(b=>b.classList.toggle('on',ui.view===b.dataset.view));
+  renderList();
+  document.getElementById('sidePill').innerHTML=syncPill();
+  const v=document.getElementById('view');
+  if(ui.view==='patient'&&P(ui.sel))v.innerHTML=viewPatient(P(ui.sel));
+  else if(ui.view==='pend')v.innerHTML=viewPend();
+  else if(ui.view==='handoff')v.innerHTML=viewHandoff();
+  else{ui.view='board';v.innerHTML=viewBoard();}
+  document.getElementById('side').classList.remove('open');
+}
+function filtered(){
+  const q=ui.q.trim().toLowerCase();
+  return db.patients.filter(p=>ui.filt==='todos'||p.estado===ui.filt)
+   .filter(p=>!q||[p.nombre,p.rut,p.cama,p.dg].join(' ').toLowerCase().includes(q))
+   .sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true})||a.nombre.localeCompare(b.nombre));
+}
+function renderList(){
+  const list=filtered(),el=document.getElementById('plist');
+  if(!list.length){el.innerHTML=`<div class="empty">${db.patients.length?'Sin resultados':'Aún no hay pacientes.<br>Crea uno con “+ Nuevo” o importa tu planilla.'}</div>`;return;}
+  el.innerHTML=list.map(p=>{const np=openPend(p).length;return `<div class="pitem ${ui.sel===p.id&&ui.view==='patient'?'sel':''}" data-open="${p.id}">
+    <div class="bed">${esc(p.cama||'—')}</div>
+    <div style="min-width:0"><div class="pname">${esc(p.nombre||'(sin nombre)')}</div><div class="psub">Día ${diaHosp(p)} · ${esc(firstLine(p.dg)||'sin diagnóstico')}</div></div>
+    <div>${np?`<span class="badge">${np}</span>`:''}</div></div>`}).join('');
+}
+const firstLine=s=>String(s||'').split('\n').map(x=>x.replace(/^\s*\d+[.)-]\s*/,'').trim()).find(Boolean)||'';
+
+/* ---------- Panel general ---------- */
+function viewBoard(){
+  const act=db.patients.filter(p=>p.estado==='activo').sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true}));
+  const backupWarn=!syncOn()&&db.patients.length&&(!db.lastBackup||days(db.lastBackup.slice(0,10))>=3);
+  return `${backupWarn?`<div class="banner">⚠ Los datos viven solo en este navegador. ${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Nunca has descargado un respaldo.'}<span class="spacer"></span><button onclick="exportJSON()">Descargar respaldo</button></div>`:''}
+  <div class="row" style="margin-bottom:14px"><h2>Panel de hospitalizados</h2><span class="badge blue">${act.length}</span>${syncPill()}<span class="spacer"></span><button class="primary board-wrap" onclick="addPatient()">+ Nuevo paciente</button></div>
+  ${act.length?`<div class="mcards">${act.map(p=>{const np=openPend(p).length;return `<div class="mcard" data-open="${p.id}"><div class="top"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><div style="flex:1;min-width:0"><div class="pname">${esc(p.nombre)}</div><div class="psub">Día ${diaHosp(p)} · ${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></div>${np?`<span class="badge">${np} pend.</span>`:'<span class="badge ok">✓</span>'}</div>
+    <div style="margin-top:6px">${esc(firstLine(p.dg))}</div>
+    ${activeDrugs(p).length?`<div style="margin-top:6px">${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')}</div>`:''}</div>`}).join('')}</div>
+  <div class="card scrollx board-wrap" style="padding:0"><table class="board"><thead><tr><th>Cama</th><th>Paciente</th><th>Día</th><th>Diagnóstico principal</th><th>Antimicrobianos / fármacos</th><th>Última evolución</th><th>Pend.</th></tr></thead><tbody>
+  ${act.map(p=>{const ev=[...p.evol].sort(byDateDesc)[0];const np=openPend(p).length;return `<tr data-open="${p.id}">
+    <td><b>${esc(p.cama||'—')}</b></td>
+    <td><b>${esc(p.nombre)}</b><div class="small">${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></td>
+    <td>${diaHosp(p)}</td>
+    <td>${esc(firstLine(p.dg))}</td>
+    <td>${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')||'<span class="small">—</span>'}</td>
+    <td class="small">${ev?`<b>${fmt(ev.fecha)}</b> ${esc(ev.texto.slice(0,90))}${ev.texto.length>90?'…':''}`:'—'}</td>
+    <td>${np?`<span class="badge">${np}</span>`:'<span class="badge ok">✓</span>'}</td></tr>`}).join('')}
+  </tbody></table></div>`:`<div class="card empty">No hay pacientes hospitalizados.<br><br><button class="primary" onclick="addPatient()">+ Agregar el primero</button> &nbsp; <button onclick="pickFile()">Importar CSV de Google Sheets</button></div>`}
+  <div class="small">Consejo: el contador “d+N” cuenta días desde el inicio del fármaco (día de inicio = d+0).</div>`;
+}
+
+/* ---------- Pendientes globales ---------- */
+function viewPend(){
+  const act=db.patients.filter(p=>p.estado==='activo'&&openPend(p).length);
+  return `<div class="row" style="margin-bottom:14px"><button class="ghost menu-btn" onclick="openSide()">☰</button><h2>Pendientes de todos los pacientes</h2></div>
+  ${act.length?act.map(p=>`<div class="card"><div class="row"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><b style="cursor:pointer" data-open="${p.id}">${esc(p.nombre)}</b></div>
+   ${openPend(p).map(x=>pendRow(p,x)).join('')}</div>`).join(''):'<div class="card empty">Sin pendientes abiertos 🎉</div>'}`;
+}
+function pendRow(p,x){return `<div class="chk ${x.hecho?'done':''}"><input type="checkbox" ${x.hecho?'checked':''} onchange="togglePend('${p.id}','${x.id}')"><div class="t">${esc(x.texto)}<div class="small">${x.fecha?fmt(x.fecha):''}${x.hecho&&x.fechaHecho?' · resuelto '+fmt(x.fechaHecho):''}</div></div><button type="button" class="ghost" onclick="editItem('${p.id}','pendientes','${x.id}')">✎</button></div>`;}
+
+/* ---------- Entrega de turno (imprimible) ---------- */
+function viewHandoff(){
+  const act=db.patients.filter(p=>p.estado==='activo').sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true}));
+  return `<div class="row no-print" style="margin-bottom:14px"><button class="ghost menu-btn" onclick="openSide()">☰</button><h2>Entrega de turno</h2><span class="spacer"></span><button class="primary" onclick="window.print()">🖨 Imprimir / PDF</button></div>
+  <div class="print-only"><h2>Entrega de turno UCI · ${fmtY(today())}</h2><br></div>
+  ${act.map(p=>{const ev=[...p.evol].sort(byDateDesc)[0];const c=calc(p);return `<div class="card">
+   <div class="row"><b style="font-size:16px">Cama ${esc(p.cama||'—')} · ${esc(p.nombre)}</b><span class="small">${esc(p.rut)} · ${esc(p.edad)}a · ${esc(p.peso)}kg · Día ${diaHosp(p)}${c.clcr?` · ClCr ${c.clcr.toFixed(0)}`:''}</span></div>
+   ${p.alergias?`<div><span class="badge bad">Alergias: ${esc(p.alergias)}</span></div>`:''}
+   <div class="grid g2" style="margin-top:8px"><div><label>Diagnósticos</label><div class="pre">${esc(p.dg)}</div></div>
+   <div><label>Última evolución ${ev?fmt(ev.fecha):''}</label><div class="pre">${esc(ev?.texto||'—')}</div>
+   <label style="margin-top:8px">Fármacos en curso</label><div>${activeDrugs(p).map(f=>`${esc(f.nombre)} ${esc(f.dosis||'')} (d+${days(f.inicio)})`).join(' · ')||'—'}</div>
+   <label style="margin-top:8px">Pendientes</label><div>${openPend(p).map(x=>'☐ '+esc(x.texto)).join('<br>')||'—'}</div></div></div></div>`}).join('')||'<div class="card empty">Sin pacientes hospitalizados.</div>'}`;
+}
+
+/* ---------- Ficha del paciente ---------- */
+const TABS=[['resumen','Resumen'],['evol','Evolución'],['labs','Exámenes'],['cultivos','Cultivos'],['farmacos','Fármacos'],['niveles','Niveles plasm.'],['pendientes','Pendientes'],['intervenciones','Intervenciones']];
+function viewPatient(p){
+  const c=calc(p);
+  const cnt={evol:p.evol.length,labs:p.labs.length,cultivos:p.cultivos.length,farmacos:activeDrugs(p).length,niveles:p.niveles.length,pendientes:openPend(p).length,intervenciones:p.intervenciones.length};
+  return `<div class="card phead">
+    <div class="row"><button class="ghost menu-btn" onclick="openSide()">☰</button>
+      <span class="bed" style="width:52px;font-size:15px">${esc(p.cama||'—')}</span>
+      <div><h2>${esc(p.nombre||'(sin nombre)')}</h2>
+      <div class="meta"><span>RUT <b>${esc(p.rut||'—')}</b></span><span>Ingreso <b>${fmtY(p.fi)||'—'}</b></span><span>Día <b>${diaHosp(p)}</b></span>${p.estado==='alta'?`<span class="badge">Guardado ${p.fechaAlta?fmt(p.fechaAlta):''}${p.motivoAlta?' · '+esc(p.motivoAlta):''}</span>`:''}</div></div>
+      <span class="spacer"></span>
+      <button onclick="editPatient('${p.id}')">✎ Editar datos</button>
+      ${p.estado==='activo'?`<button onclick="archive('${p.id}')">Dar de alta / guardar</button>`:`<button onclick="reactivate('${p.id}')">Reingresar</button>`}
+    </div>
+    ${p.alergias?`<div style="margin-top:8px"><span class="badge bad">⚠ Alergias: ${esc(p.alergias)}</span></div>`:''}
+    <div class="kpis">
+      ${kpi('Edad',p.edad?p.edad+' a':'—')}${kpi('Sexo',p.sexo||'—')}${kpi('Peso',p.peso?p.peso+' kg':'—')}${kpi('Talla',p.talla?p.talla+' cm':'—')}
+      ${kpi('IMC',c.imc?c.imc.toFixed(1):'—')}${kpi('SC',c.sc?c.sc.toFixed(2)+' m²':'—')}${kpi('Peso ideal',c.pi?c.pi.toFixed(0)+' kg':'—')}${c.pa?kpi('Peso ajustado',c.pa.toFixed(0)+' kg'):''}
+      ${kpi('ClCr (C-G)',c.clcr?c.clcr.toFixed(0)+' mL/min':'—',c.clcr?'Peso real, Crea '+lastLab(p,'Crea').v:'Requiere edad, sexo, peso y Crea')}
+    </div>
+  </div>
+  <div class="tabs">${TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="setTab('${k}')">${l}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}</div>
+  ${tabBody(p)}`;
+}
+const kpi=(k,v,t='')=>`<div class="kpi" title="${esc(t)}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+
+function tabBody(p){
+  switch(ui.tab){
+  case 'resumen':{
+    const ev=[...p.evol].sort(byDateDesc)[0];
+    return `<div class="grid g2">
+      <div class="card"><div class="row"><h3>Diagnósticos</h3><span class="spacer"></span><button class="ghost" onclick="editDg('${p.id}')">✎ Editar</button></div><div class="pre" style="margin-top:8px">${esc(p.dg)||'<span class="small">Sin diagnósticos</span>'}</div></div>
+      <div>
+        <div class="card"><div class="row"><h3>Última evolución</h3><span class="spacer"></span><button class="ghost" onclick="addItem('${p.id}','evol')">+ Agregar</button></div>${ev?entry(p,'evol',ev):'<div class="small">—</div>'}</div>
+        <div class="card"><div class="row"><h3>Fármacos en curso</h3><span class="spacer"></span><button class="ghost" onclick="addItem('${p.id}','farmacos')">+</button></div>
+          ${activeDrugs(p).map(f=>`<div class="row" style="padding:4px 0"><b>${esc(f.nombre)}</b><span class="small">${esc(f.dosis||'')}</span><span class="spacer"></span><span class="badge blue">d+${days(f.inicio)}</span></div>`).join('')||'<div class="small">—</div>'}</div>
+        <div class="card"><div class="row"><h3>Pendientes</h3><span class="spacer"></span><button class="ghost" onclick="addItem('${p.id}','pendientes')">+</button></div>${openPend(p).map(x=>pendRow(p,x)).join('')||'<div class="small">Sin pendientes</div>'}</div>
+      </div></div>
+      ${p.labs.length?`<div class="card"><h3 style="margin-bottom:8px">Exámenes recientes</h3>${labTable(p,4)}</div>`:''}`;}
+  case 'evol': return listCard(p,'evol','Evolución diaria','+ Nueva evolución');
+  case 'labs': return `<div class="card"><div class="row"><h3>Exámenes de laboratorio</h3><span class="spacer"></span><button class="primary" onclick="addLab('${p.id}')">+ Ingresar exámenes</button></div>
+      <div class="small" style="margin:4px 0 10px">Columnas por fecha (más reciente a la izquierda). <span class="up">▲</span>/<span class="down">▼</span> respecto al control previo. Toca una fecha para editarla.</div>
+      ${p.labs.length?labTable(p):'<div class="empty">Sin exámenes registrados</div>'}</div>
+      <div class="card"><div class="row"><h3>Notas de exámenes (texto libre)</h3><span class="spacer"></span><button class="ghost" onclick="editLabNotes('${p.id}')">✎ Editar</button></div><div class="pre" style="margin-top:6px">${esc(p.labNotas)||'<span class="small">Imágenes, gases, otros…</span>'}</div></div>`;
+  case 'cultivos': return listCard(p,'cultivos','Cultivos','+ Nuevo cultivo');
+  case 'farmacos': return farmTable(p);
+  case 'niveles': return listCard(p,'niveles','Niveles plasmáticos','+ Nuevo nivel');
+  case 'pendientes': return `<div class="card"><div class="row"><h3>Pendientes</h3><span class="spacer"></span><button class="primary" onclick="addItem('${p.id}','pendientes')">+ Nuevo pendiente</button></div>
+      ${p.pendientes.length?[...openPend(p),...p.pendientes.filter(x=>x.hecho)].map(x=>pendRow(p,x)).join(''):'<div class="empty">Sin pendientes</div>'}</div>`;
+  case 'intervenciones': return listCard(p,'intervenciones','Intervenciones','+ Nueva intervención');
+  }
+}
+
+function entry(p,kind,x){
+  let head=`<b>${fmtY(x.fecha)}</b>`,body=esc(x.texto||''),cls='';
+  if(kind==='cultivos'){cls='cul';head+=` · ${esc(x.muestra||'Cultivo')} <span class="badge ${x.resultado==='Positivo'?'bad':x.resultado==='Negativo'?'ok':''}">${esc(x.resultado||'Pendiente')}</span>`;body=[x.germen&&`<b>${esc(x.germen)}</b>`,x.antibiograma&&esc(x.antibiograma),esc(x.texto||'')].filter(Boolean).join('\n');}
+  if(kind==='niveles'){head+=` · <b>${esc(x.farmaco)}</b>: <span class="badge blue">${esc(x.valor)}</span> ${esc(x.tipo||'')}`;}
+  if(kind==='intervenciones'){cls='int';head+=` ${x.tipo?`· ${esc(x.tipo)}`:''} ${x.aceptada?`<span class="badge ${x.aceptada==='Aceptada'?'ok':x.aceptada==='Rechazada'?'bad':''}">${esc(x.aceptada)}</span>`:''}`;}
+  if(kind==='evol'){head+=` <span class="small">Día ${p.fi?days(p.fi,x.fecha)+1:''}</span>`;}
+  return `<div class="entry ${cls}"><div class="when">${head}<span class="spacer"></span><button type="button" class="ghost" onclick="editItem('${p.id}','${kind}','${x.id}')">✎</button></div><div class="txt">${body}</div></div>`;
+}
+function listCard(p,kind,title,btn){
+  const items=[...p[kind]].sort(byDateDesc);
+  let extra='';
+  if(kind==='niveles'&&items.length){
+    const by={};items.forEach(x=>(by[x.farmaco]=by[x.farmaco]||[]).push(x));
+    extra=`<div class="small" style="margin:6px 0">${Object.entries(by).map(([f,a])=>`<b>${esc(f)}</b>: ${a.slice().reverse().map(x=>`${fmt(x.fecha)} → ${esc(x.valor)}`).join(' · ')}`).join('<br>')}</div>`;
+  }
+  return `<div class="card"><div class="row"><h3>${title}</h3><span class="spacer"></span><button class="primary" onclick="addItem('${p.id}','${kind}')">${btn}</button></div>${extra}
+  ${items.length?items.map(x=>entry(p,kind,x)).join(''):'<div class="empty">Sin registros</div>'}</div>`;
+}
+function farmTable(p){
+  const rows=[...p.farmacos].sort((a,b)=>(!!a.fin-!!b.fin)||(b.inicio||'').localeCompare(a.inicio||''));
+  return `<div class="card"><div class="row"><h3>Fármacos (fechas de inicio / término)</h3><span class="spacer"></span><button class="primary" onclick="addItem('${p.id}','farmacos')">+ Nuevo fármaco</button></div>
+  ${rows.length?`<div class="scrollx"><table style="margin-top:10px"><thead><tr><th>Fármaco</th><th>Dosis</th><th>Inicio</th><th>Término</th><th>Días</th><th>Notas</th><th></th></tr></thead><tbody>
+  ${rows.map(f=>`<tr style="${f.fin?'opacity:.6':''}"><td><b>${esc(f.nombre)}</b></td><td>${esc(f.dosis||'')}</td><td>${fmtY(f.inicio)}</td><td>${f.fin?fmtY(f.fin):'<span class="badge ok">en curso</span>'}</td>
+   <td><span class="badge blue">d+${days(f.inicio,f.fin||today())}</span></td><td class="small pre">${esc(f.texto||'')}</td>
+   <td>${!f.fin?`<button class="ghost" onclick="stopDrug('${p.id}','${f.id}')" title="Suspender hoy">⏹</button>`:''}<button class="ghost" onclick="editItem('${p.id}','farmacos','${f.id}')">✎</button></td></tr>`).join('')}
+  </tbody></table></div>`:'<div class="empty">Sin fármacos registrados</div>'}</div>`;
+}
+function labTable(p,limit){
+  let ls=[...p.labs].sort(byDateDesc);if(limit)ls=ls.slice(0,limit);
+  const keys=db.labList.filter(k=>ls.some(l=>l.v[k]!==''&&l.v[k]!=null));
+  ls.forEach(l=>Object.keys(l.v).forEach(k=>{if(!keys.includes(k)&&l.v[k]!=='')keys.push(k);}));
+  const all=[...p.labs].sort(byDateDesc);
+  const cell=(l,k)=>{const v=l.v[k];if(v==null||v==='')return '';const i=all.indexOf(l);const prev=all.slice(i+1).find(x=>num(x.v[k])!=null);
+    let a='';if(prev&&num(v)!=null){const d=num(v)-num(prev.v[k]);if(Math.abs(d)>1e-9)a=d>0?'<span class="up">▲</span>':'<span class="down">▼</span>';}return esc(v)+a;};
+  return `<div class="scrollx"><table class="labtbl"><thead><tr><th>Parámetro</th>${ls.map(l=>`<th style="cursor:pointer" onclick="addLab('${p.id}','${l.id}')">${fmt(l.fecha)}${l.hora?' '+esc(l.hora):''}</th>`).join('')}</tr></thead>
+  <tbody>${keys.map(k=>`<tr><td>${esc(k)}</td>${ls.map(l=>`<td>${cell(l,k)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ================= Formularios ================= */
+const dlg=document.getElementById('dlg');
+function openDlg(title,body,{onSave,onDelete,saveLabel='Guardar'}){
+  document.getElementById('dlgH').textContent=title;
+  document.getElementById('dlgB').innerHTML=body;
+  const f=document.getElementById('dlgF');
+  f.innerHTML=`${onDelete?'<button type="button" class="danger" id="dDel">Eliminar</button><span class="spacer"></span>':''}<button type="button" id="dCancel">Cancelar</button><button type="button" class="primary" id="dOk">${saveLabel}</button>`;
+  f.querySelector('#dCancel').onclick=()=>dlg.close();
+  f.querySelector('#dOk').onclick=()=>{const vals=formVals();if(onSave(vals)!==false){dlg.close();render();}};
+  if(onDelete)f.querySelector('#dDel').onclick=()=>{if(confirm('¿Eliminar este registro?')){onDelete();dlg.close();render();}};
+  dlg.showModal();
+  const first=dlg.querySelector('[data-f]:not([type=date])');if(first)first.focus();
+}
+function formVals(){const o={};dlg.querySelectorAll('[data-f]').forEach(e=>o[e.dataset.f]=(e.type==='checkbox'||e.type==='radio')?e.checked:e.value.trim());return o;}
+const fld=(f,l,v='',type='text',extra='')=>`<div><label>${l}</label><input data-f="${f}" type="${type}" value="${esc(v)}" ${extra}></div>`;
+const area=(f,l,v='',rows=5,ph='')=>`<div><label>${l}</label><textarea data-f="${f}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea></div>`;
+const sel=(f,l,v,opts)=>`<div><label>${l}</label><select data-f="${f}">${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
+
+function patientForm(p){return `<div class="grid g3">${fld('nombre','Nombre completo',p.nombre)}${fld('rut','RUT',p.rut)}${fld('cama','Cama',p.cama)}</div>
+  <div class="grid g6" style="margin-top:10px">${fld('fi','Fecha ingreso',p.fi,'date')}${fld('edad','Edad (años)',p.edad,'number')}${sel('sexo','Sexo',p.sexo,['','M','F'])}${fld('peso','Peso (kg)',p.peso,'number','step="0.1"')}${fld('talla','Talla (cm)',p.talla,'number')}${fld('alergias','Alergias',p.alergias)}</div>
+  <div style="margin-top:10px">${area('dg','Diagnósticos / antecedentes',p.dg,8,'1. Insuficiencia respiratoria aguda…\n2. …')}</div>`;}
+function addPatient(){const p=newPatient();openDlg('Nuevo paciente',patientForm(p),{onSave:v=>{if(!v.nombre){alert('Ingresa al menos el nombre');return false;}Object.assign(p,v);db.patients.push(p);touch(p);ui.sel=p.id;ui.view='patient';ui.tab='resumen';ui.filt='activo';document.getElementById('filt').value='activo';}});}
+function editPatient(id){const p=P(id);openDlg('Editar paciente',patientForm(p),{onSave:v=>{Object.assign(p,v);touch(p);},onDelete:()=>{db.patients=db.patients.filter(x=>x!==p);db.deleted=db.deleted||{};db.deleted[p.id]=new Date().toISOString();save();ui.view='board';}});}
+function editDg(id){const p=P(id);openDlg('Diagnósticos',area('dg','Diagnósticos / antecedentes',p.dg,14),{onSave:v=>{p.dg=v.dg;touch(p);}});}
+function editLabNotes(id){const p=P(id);openDlg('Notas de exámenes',area('labNotas','Texto libre',p.labNotas,12),{onSave:v=>{p.labNotas=v.labNotas;touch(p);}});}
+function archive(id){const p=P(id);openDlg('Dar de alta / guardar paciente',`<div class="grid g2">${fld('fechaAlta','Fecha',today(),'date')}${sel('motivoAlta','Motivo',p.motivoAlta||'Traslado',['Traslado','Alta','Fallecido','Otro'])}</div><p class="small">El paciente pasa a “Guardados” con todo su historial. Puedes reingresarlo después.</p>`,{saveLabel:'Guardar',onSave:v=>{p.estado='alta';Object.assign(p,v);touch(p);}});}
+function reactivate(id){const p=P(id);p.estado='activo';delete p.fechaAlta;touch(p);toast('Paciente reingresado');render();}
+
+const FORMS={
+  evol:x=>`${fld('fecha','Fecha',x.fecha,'date')}<div style="margin-top:10px">${area('texto','Evolución',x.texto,10,'Estado general, soporte (VMI/DVA), balance, plan…')}</div>`,
+  cultivos:x=>`<div class="grid g3">${fld('fecha','Fecha toma',x.fecha,'date')}${fld('muestra','Muestra',x.muestra,'text','list="dlMuestra" placeholder="HC, UC, CAET, LBA…"')}${sel('resultado','Resultado',x.resultado||'Pendiente',['Pendiente','Negativo','Positivo'])}</div>
+    <datalist id="dlMuestra">${['Hemocultivo','Urocultivo','CAET','LBA','Cultivo de herida','Líquido pleural','LCR','Catéter','PCR panel respiratorio'].map(o=>`<option>${o}`).join('')}</datalist>
+    <div class="grid g2" style="margin-top:10px">${fld('germen','Germen',x.germen)}${fld('antibiograma','Antibiograma / sensibilidad',x.antibiograma)}</div><div style="margin-top:10px">${area('texto','Notas',x.texto,3)}</div>`,
+  farmacos:x=>`<div class="grid g2">${fld('nombre','Fármaco',x.nombre,'text','list="dlFarm"')}${fld('dosis','Dosis / esquema',x.dosis,'text','placeholder="1250 mg c/12h"')}</div>
+    <datalist id="dlFarm">${['Vancomicina','Meropenem','Piperacilina/tazobactam','Cefazolina','Ceftriaxona','Cefepime','Clindamicina','Amikacina','Linezolid','Fluconazol','Anidulafungina','Metronidazol','Ciprofloxacino','Colistín','Noradrenalina','Fentanilo','Midazolam','Propofol','Heparina','Enoxaparina','Furosemida','Omeprazol'].map(o=>`<option>${o}`).join('')}</datalist>
+    <div class="grid g2" style="margin-top:10px">${fld('inicio','Fecha inicio',x.inicio||today(),'date')}${fld('fin','Fecha término (vacío = en curso)',x.fin,'date')}</div><div style="margin-top:10px">${area('texto','Notas',x.texto,3)}</div>`,
+  niveles:x=>`<div class="grid g4">${fld('fecha','Fecha',x.fecha,'date')}${fld('farmaco','Fármaco',x.farmaco,'text','list="dlNP"')}${fld('valor','Valor',x.valor,'text','placeholder="24.2"')}${sel('tipo','Tipo',x.tipo||'Valle',['Valle','Peak','Aleatorio','AUC'])}</div>
+    <datalist id="dlNP">${['Vancomicina','Amikacina','Gentamicina','Fenitoína','Ác. valproico','Digoxina','Tacrolimus','Voriconazol'].map(o=>`<option>${o}`).join('')}</datalist><div style="margin-top:10px">${area('texto','Interpretación / ajuste',x.texto,3)}</div>`,
+  pendientes:x=>`${area('texto','Pendiente',x.texto,3,'Ej: solicitar NP vancomicina')}<div class="grid g2" style="margin-top:10px">${fld('fecha','Fecha',x.fecha,'date')}<div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-f="hecho" style="width:auto" ${x.hecho?'checked':''}> Resuelto</label></div></div>`,
+  intervenciones:x=>`<div class="grid g3">${fld('fecha','Fecha',x.fecha,'date')}${sel('tipo','Tipo',x.tipo||'',['','Ajuste de dosis','Ajuste por función renal','Suspensión','Inicio de fármaco','Cambio de vía','Interacción','RAM','Conciliación','Monitorización NP','Educación / recomendación','Otro'])}${sel('aceptada','Resultado',x.aceptada||'',['','Aceptada','Rechazada','Pendiente'])}</div><div style="margin-top:10px">${area('texto','Intervención',x.texto,5)}</div>`
+};
+const TITLES={evol:'evolución',cultivos:'cultivo',farmacos:'fármaco',niveles:'nivel plasmático',pendientes:'pendiente',intervenciones:'intervención'};
+const NUEVO={evol:'Nueva evolución',cultivos:'Nuevo cultivo',farmacos:'Nuevo fármaco',niveles:'Nuevo nivel plasmático',pendientes:'Nuevo pendiente',intervenciones:'Nueva intervención'};
+function addItem(pid,kind){const p=P(pid);const x={id:uid(),fecha:today(),ts:Date.now()};
+  openDlg(NUEVO[kind]+' · '+p.nombre,FORMS[kind](x),{onSave:v=>{if(kind==='farmacos'&&!v.nombre){alert('Ingresa el fármaco');return false;}
+    Object.assign(x,v);if(kind==='pendientes'&&x.hecho)x.fechaHecho=today();p[kind].push(x);touch(p);toast('Guardado');}});}
+function editItem(pid,kind,id){const p=P(pid),x=p[kind].find(i=>i.id===id);
+  openDlg('Editar '+TITLES[kind],FORMS[kind](x),{onSave:v=>{if(kind==='pendientes'&&v.hecho&&!x.hecho)x.fechaHecho=today();Object.assign(x,v);touch(p);},onDelete:()=>{p[kind]=p[kind].filter(i=>i!==x);touch(p);}});}
+function togglePend(pid,id){const p=P(pid),x=p.pendientes.find(i=>i.id===id);x.hecho=!x.hecho;x.fechaHecho=x.hecho?today():null;touch(p);render();}
+function stopDrug(pid,id){const p=P(pid),f=p.farmacos.find(i=>i.id===id);f.fin=today();touch(p);toast(f.nombre+' suspendido hoy');render();}
+
+function addLab(pid,lid){
+  const p=P(pid);const ex=lid&&p.labs.find(l=>l.id===lid);const l=ex||{id:uid(),fecha:today(),hora:'',v:{}};
+  const keys=[...db.labList,...Object.keys(l.v).filter(k=>!db.labList.includes(k))];
+  openDlg((ex?'Editar':'Ingresar')+' exámenes · '+p.nombre,`<div class="grid g3">${fld('fecha','Fecha',l.fecha,'date')}${fld('hora','Hora (opcional)',l.hora,'time')}${fld('__new','Agregar parámetro nuevo',"",'text','placeholder="ej. Troponina"')}</div>
+   <div class="small" style="margin:8px 0">Deja en blanco lo que no se tomó. Puedes usar coma o punto decimal.</div>
+   <div class="grid g6">${keys.map(k=>`<div><label>${esc(k)}</label><input data-lab="${esc(k)}" value="${esc(l.v[k]??'')}" inputmode="decimal"></div>`).join('')}</div>`,
+  {onSave:v=>{const vals={};dlg.querySelectorAll('[data-lab]').forEach(e=>{if(e.value.trim()!=='')vals[e.dataset.lab]=e.value.trim();});
+     if(v.__new){const [name,val]=v.__new.split(/[:=]/);const n=name.trim();if(n&&!db.labList.includes(n))db.labList.push(n);if(val)vals[n]=val.trim();}
+     if(!Object.keys(vals).length&&!v.__new){alert('No ingresaste ningún valor');return false;}
+     l.fecha=v.fecha;l.hora=v.hora;l.v=vals;l.ts=l.ts||Date.now();if(!ex)p.labs.push(l);touch(p);toast('Exámenes guardados');},
+   onDelete:ex?()=>{p.labs=p.labs.filter(x=>x!==ex);touch(p);}:null});
+}
+
+/* ================= Respaldo / importación ================= */
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+function exportJSON(){db.lastBackup=new Date().toISOString();save();download(`respaldo-uci-${today()}.json`,JSON.stringify(db,null,1),'application/json');toast('Respaldo descargado');render();}
+function exportCSV(){
+  const head=['Cama','Paciente','Dg','Evolucion','PM','Cultivos','Fechas IM','NP Fármacos','Pendientes','Intervencion','Estado'];
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const rows=db.patients.map(p=>[p.cama,[p.nombre,p.rut,p.fi?'FI: '+fmt(p.fi):'',p.edad?p.edad+'a':'',p.peso?p.peso+'Kg':'',p.talla?p.talla+'cm':''].filter(Boolean).join('\n'),p.dg,
+    [...p.evol].sort(byDateDesc).map(e=>fmt(e.fecha)+': '+e.texto).join('\n'),
+    [labText(p),p.labNotas].filter(Boolean).join('\n\n'),
+    [...p.cultivos].sort(byDateDesc).map(c=>`${fmt(c.fecha)} ${c.muestra||''}: ${c.resultado||''} ${c.germen||''} ${c.texto||''}`.trim()).join('\n'),
+    p.farmacos.map(f=>`${f.nombre} ${f.dosis||''} FI ${fmt(f.inicio)}${f.fin?' - FT '+fmt(f.fin):''} (d+${days(f.inicio,f.fin||today())})`).join('\n'),
+    [...p.niveles].sort(byDateDesc).map(n=>`${n.farmaco} ${fmt(n.fecha)}: ${n.valor} ${n.texto||''}`.trim()).join('\n'),
+    p.pendientes.filter(x=>!x.hecho).map(x=>'- '+x.texto).join('\n'),
+    [...p.intervenciones].sort(byDateDesc).map(i=>`${fmt(i.fecha)}: ${i.texto}${i.aceptada?' ('+i.aceptada+')':''}`).join('\n'),
+    p.estado==='activo'?'Hospitalizado':'Guardado']);
+  download(`pacientes-uci-${today()}.csv`,'﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n'),'text/csv');
+}
+function labText(p){const ls=[...p.labs].sort(byDateDesc);if(!ls.length)return'';const keys=[...new Set(ls.flatMap(l=>Object.keys(l.v)))];
+  return keys.map(k=>{const vs=ls.filter(l=>l.v[k]!=null&&l.v[k]!=='').map(l=>l.v[k]);return vs.length?`${k}: ${vs[0]}${vs.length>1?' ('+vs.slice(1,4).join(' - ')+')':''}`:''}).filter(Boolean).join('\n');}
+
+function mergeDb(d){let added=0,updated=0;
+  for(const p of d.patients){const cur=P(p.id);if(!cur){db.patients.push(p);added++;}else if((p.updated||'')>(cur.updated||'')){Object.assign(cur,p);updated++;}}
+  (d.labList||[]).forEach(k=>{if(!db.labList.includes(k))db.labList.push(k);});save();return {added,updated};}
+function pickFile(){document.getElementById('file').click();}
+document.getElementById('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;const text=await f.text();
+  if(f.name.toLowerCase().endsWith('.json')){
+    try{const d=JSON.parse(text);if(!d.patients)throw 0;
+      if(!db.patients.length){db=d;db.labList=db.labList||LABS.slice();save();ui.view='board';render();toast('Respaldo restaurado');return;}
+      openDlg('Importar respaldo',`<p>El respaldo tiene <b>${d.patients.length}</b> paciente(s). En este equipo hay <b>${db.patients.length}</b>.</p>
+        <label style="display:flex;gap:8px;color:var(--ink);margin:10px 0"><input type="radio" name="m" data-f="merge" checked style="width:auto"> <span><b>Combinar (recomendado)</b><br><span class="small">Junta ambos. Si un paciente está en los dos, conserva la versión editada más recientemente. Úsalo para pasar datos entre computador y celular.</span></span></label>
+        <label style="display:flex;gap:8px;color:var(--ink)"><input type="radio" name="m" style="width:auto"> <span><b>Reemplazar todo</b><br><span class="small">Borra lo de este equipo y deja solo el respaldo.</span></span></label>`,
+        {saveLabel:'Importar',onSave:v=>{if(v.merge){const r=mergeDb(d);toast(`${r.added} nuevos · ${r.updated} actualizados`);}else{db=d;db.labList=db.labList||LABS.slice();save();toast('Respaldo restaurado');}ui.view='board';}});
+    }catch(_){alert('El archivo no es un respaldo válido.');}
+  }else importSheetCSV(text);
+};
+
+/* CSV de Google Sheets (Archivo → Descargar → CSV) con columnas: Paciente, Dg, Evolucion, PM, Cultivos, Fechas IM, NP Fármacos, Pendientes, Intervencion */
+function parseCSV(t){const rows=[];let r=[],c='',q=false;t=t.replace(/^﻿/,'');
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++;}else q=false;}else c+=ch;}
+    else if(ch==='"')q=true;else if(ch===','){r.push(c);c='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);rows.push(r);r=[];c='';}else c+=ch;}
+  if(c!==''||r.length){r.push(c);rows.push(r);}return rows;}
+function ddmm(s,refYear){const m=String(s).match(/(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);if(!m)return null;
+  let y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):refYear;const d=`${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  if(!m[3]&&d>today())return `${y-1}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return d;}
+function splitDated(text,y){ // separa bloques que empiezan con dd/mm
+  const out=[];let cur=null;const lines=String(text||'').split('\n');
+  for(const ln of lines){const m=ln.match(/^\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*[:\-]?\s*(.*)$/);
+    if(m){cur={fecha:ddmm(m[1],y),texto:m[2]};out.push(cur);}else if(cur)cur.texto+=(cur.texto?'\n':'')+ln;else{cur={fecha:null,texto:ln};out.push(cur);}}
+  return out.map(o=>({...o,texto:o.texto.trim()})).filter(o=>o.texto||o.fecha);}
+function importSheetCSV(text){
+  const rows=parseCSV(text).filter(r=>r.some(c=>c.trim()));if(!rows.length)return alert('CSV vacío');
+  const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+  let h=rows[0].map(norm),start=1;
+  let idx=n=>h.findIndex(x=>x===n||x.startsWith(n));
+  if(idx('paciente')<0){h=['','paciente','dg','evolucion','pm','cultivos','fechas im','np farmacos','pendientes','intervencion'];start=0;
+    if(rows[0].length<=9)h=h.slice(1); /* hoja "Guardados" sin columna A */}
+  const col=(r,n)=>{const i=idx(n);return i>=0?(r[i]||'').trim():'';};
+  const y=new Date().getFullYear();let n=0;
+  for(const r of rows.slice(start)){
+    const pc=col(r,'paciente');if(!pc)continue;
+    const lines=pc.split('\n').map(s=>s.trim()).filter(Boolean);const p=newPatient();
+    p.nombre=lines[0]||'';const all=pc;
+    p.rut=(all.match(/\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/)||[''])[0];
+    const fi=all.match(/FI\s*:?\s*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/i);p.fi=fi?ddmm(fi[1],y):'';
+    p.edad=(all.match(/(\d{1,3})\s*a(?:ños)?\b/i)||['',''])[1];
+    p.peso=(all.match(/(\d{2,3}(?:[.,]\d)?)\s*kg/i)||['',''])[1].replace(',','.');
+    p.talla=(all.match(/(\d{3})\s*cm/i)||['',''])[1];
+    const cama=idx('')===0&&h[0]===''?(r[0]||'').trim():'';if(cama&&cama.length<8)p.cama=cama;
+    const yr=p.fi?+p.fi.slice(0,4):y;
+    p.dg=col(r,'dg');
+    p.evol=splitDated(col(r,'evolucion'),yr).map(e=>({id:uid(),fecha:e.fecha||p.fi||today(),texto:e.texto,ts:Date.now()}));
+    p.labNotas=col(r,'pm');
+    const cu=col(r,'cultivos');if(cu)p.cultivos=splitDated(cu,yr).map(e=>({id:uid(),fecha:e.fecha||today(),muestra:'',resultado:/\(\+\)|positiv/i.test(e.texto)?'Positivo':/\(-\)|negativ/i.test(e.texto)?'Negativo':'Pendiente',texto:e.texto}));
+    const fim=col(r,'fechas im');if(fim)fim.split('\n').map(s=>s.trim()).filter(Boolean).forEach(s=>{const d=s.match(/\d{1,2}\/\d{1,2}/);p.farmacos.push({id:uid(),nombre:s.replace(/\(?\s*(FI)?\s*:?\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*\)?/i,'').replace(/[:\-–]\s*$/,'').trim()||s,dosis:'',inicio:d?ddmm(d[0],yr):today(),fin:'',texto:'Importado: '+s});});
+    const np=col(r,'np');if(np){let farm='';np.split('\n').forEach(s=>{s=s.trim();if(!s)return;const m=s.match(/^(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\s*:?\s*(.*)$/);
+      if(m)p.niveles.push({id:uid(),fecha:ddmm(m[1],yr),farmaco:farm||'—',valor:m[2],tipo:'Valle',texto:''});else farm=s.replace(/\bNP\b|:/gi,'').trim();});}
+    const pe=col(r,'pendientes');if(pe)pe.split(/\n(?=\s*[-•*])/).map(s=>s.replace(/^\s*[-•*]\s*/,'').trim()).filter(Boolean).forEach(t=>p.pendientes.push({id:uid(),texto:t,fecha:today(),hecho:false}));
+    p.intervenciones=splitDated(col(r,'intervencion'),yr).map(e=>({id:uid(),fecha:e.fecha||today(),texto:e.texto,tipo:'',aceptada:''}));
+    db.patients.push(p);n++;
+  }
+  save();ui.view='board';render();toast(`${n} paciente(s) importados`);
+  if(n)alert(`Se importaron ${n} paciente(s). Revisa cada ficha: completa cama, sexo y separa los exámenes (quedaron en “Notas de exámenes”).`);
+}
+
+/* ================= Eventos ================= */
+function setTab(t){ui.tab=t;render();}
+function openSide(){document.getElementById('side').classList.add('open');}
+document.querySelector('main').addEventListener('click',e=>{const sd=document.getElementById('side');if(sd.classList.contains('open')&&!e.target.closest('.menu-btn')){sd.classList.remove('open');}},true);
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o&&!e.target.closest('button,input')){ui.sel=o.dataset.open;ui.view='patient';if(!TABS.some(t=>t[0]===ui.tab))ui.tab='resumen';render();document.querySelector('main').scrollTop=0;}});
+document.querySelectorAll('.nav button,#bnav button[data-view]').forEach(b=>b.onclick=()=>{ui.view=b.dataset.view;render();document.querySelector('main').scrollTop=0;});
+document.querySelector('[data-bn=list]').onclick=openSide;
+document.querySelector('[data-bn=new]').onclick=addPatient;
+document.querySelector('[data-bn=more]').onclick=()=>openDlg('Más opciones',`<div class="grid" style="gap:8px">
+  <button type="button" onclick="dlg.close();openSync()">☁ Sincronización</button>
+  <button type="button" onclick="dlg.close();ui.view='handoff';render()">🖨 Entrega de turno</button>
+  <button type="button" onclick="dlg.close();exportJSON()">⬇ Descargar respaldo</button>
+  <button type="button" onclick="dlg.close();pickFile()">⬆ Importar respaldo o CSV</button>
+  <button type="button" onclick="dlg.close();exportCSV()">Exportar CSV (formato planilla)</button>
+  <p class="small">${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Aún no has descargado respaldos.'} ${persisted?'· Almacenamiento persistente activo':''}</p></div>`,{saveLabel:'Cerrar',onSave:()=>{}});
+document.getElementById('q').oninput=e=>{ui.q=e.target.value;renderList();};
+document.getElementById('filt').onchange=e=>{ui.filt=e.target.value;renderList();};
+document.getElementById('btnNew').onclick=addPatient;
+document.getElementById('btnExport').onclick=exportJSON;
+document.getElementById('btnImport').onclick=pickFile;
+document.getElementById('btnCsv').onclick=exportCSV;
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&dlg.open){e.preventDefault();document.getElementById('dOk').click();}});
+window.addEventListener('storage',e=>{if(e.key===KEY){db=load();render();}});
+/* ================= Sincronización cifrada (Supabase) ================= */
+const SKEY='registro-uci-sync';
+let S=null;try{S=JSON.parse(localStorage.getItem(SKEY));}catch(e){}
+let cryptoKey=null,syncing=false,syncAgain=false,syncTimer=null;
+let syncSt={s:S&&S.rt?'idle':'off',msg:''};
+const saveS=()=>localStorage.setItem(SKEY,JSON.stringify(S));
+const syncOn=()=>!!(S&&S.k&&S.rt);
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(pass,email){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('registro-uci|'+email.trim().toLowerCase()),iterations:310000,hash:'SHA-256'},base,256));
+}
+async function getKey(){if(!cryptoKey)cryptoKey=await crypto.subtle.importKey('raw',unb64(S.k),'AES-GCM',false,['encrypt','decrypt']);return cryptoKey;}
+async function enc(obj,key){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key||await getKey(),new TextEncoder().encode(JSON.stringify(obj)));const o=new Uint8Array(12+ct.byteLength);o.set(iv);o.set(new Uint8Array(ct),12);return b64(o);}
+async function dec(s,key){const u=unb64(s);let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key||await getKey(),u.slice(12));}catch(e){const er=new Error('clave');er.code='key';throw er;}return JSON.parse(new TextDecoder().decode(pt));}
+
+async function api(path,opt={},cfg=S){
+  const r=await fetch(cfg.url.replace(/\/+$/,'')+path,{...opt,headers:{apikey:cfg.key,'Content-Type':'application/json',...(opt.headers||{})}});
+  const t=await r.text();if(!r.ok){let m=t;try{const j=JSON.parse(t);m=j.error_description||j.msg||j.message||j.error||t;}catch(_){}const e=new Error(m||('HTTP '+r.status));e.status=r.status;throw e;}
+  return t?JSON.parse(t):null;
+}
+function setTok(d,cfg=S){cfg.at=d.access_token;cfg.rt=d.refresh_token;cfg.exp=d.expires_at?d.expires_at*1000:Date.now()+(d.expires_in||3600)*1000;if(d.user&&d.user.id)cfg.uid=d.user.id;}
+async function token(){
+  if(Date.now()>S.exp-90000){
+    try{setTok(await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:S.rt})}));saveS();}
+    catch(e){if(e.status>=400&&e.status<500){e.code='auth';}throw e;}
+  }
+  return S.at;
+}
+async function rest(path,opt={}){const t=await token();return api('/rest/v1/'+path,{...opt,headers:{Authorization:'Bearer '+t,...(opt.headers||{})}});}
+
+function setSync(s,msg=''){syncSt={s,msg};document.querySelectorAll('.syncpill').forEach(el=>el.outerHTML=syncPill());}
+function syncPill(){
+  const t=S&&S.last?new Date(S.last).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}):'';
+  const m={off:['','☁ Activar sincronización'],idle:['blue','☁ Sincronizado'+(t?' '+t:'')],busy:['blue','⟳ Sincronizando…'],ok:['ok','☁ Sincronizado '+t],
+    offline:['','⚡ Sin conexión · se sincroniza al volver'],error:['bad','⚠ Error de sincronización'],auth:['bad','⚠ Inicia sesión de nuevo'],key:['bad','⚠ Clave de cifrado incorrecta']}[syncSt.s]||['',''];
+  return `<span class="badge syncpill ${m[0]}" style="cursor:pointer" onclick="openSync()" title="${esc(syncSt.msg)}">${m[1]}</span>`;
+}
+function scheduleSync(ms=1500){if(!syncOn())return;clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,ms);}
+
+async function syncNow(){
+  if(!syncOn())return;
+  if(syncing){syncAgain=true;return;}
+  if(!navigator.onLine){setSync('offline');return;}
+  syncing=true;setSync('busy');
+  try{
+    let changed=false;
+    db.deleted=db.deleted||{};S.pushed=S.pushed||{};
+    /* 1. Traer cambios del servidor */
+    let since=S.cursor?new Date(new Date(S.cursor).getTime()-120000).toISOString():'1970-01-01T00:00:00Z';
+    for(;;){
+      const rows=await rest(`records?select=id,data,deleted,updated_at&updated_at=gt.${encodeURIComponent(since)}&order=updated_at.asc&limit=500`);
+      for(const r of rows){
+        if(!S.cursor||r.updated_at>S.cursor)S.cursor=r.updated_at;
+        if(!r.data)continue;
+        const obj=await dec(r.data);
+        if(r.id==='__config'){(obj.labList||[]).forEach(k=>{if(!db.labList.includes(k)){db.labList.push(k);changed=true;}});continue;}
+        const i=db.patients.findIndex(p=>p.id===r.id),cur=db.patients[i];
+        if(r.deleted){
+          if(cur&&(cur.updated||'')<=obj.deletedAt){db.patients.splice(i,1);changed=true;if(ui.sel===r.id&&ui.view==='patient')ui.view='board';}
+          if(!cur||(cur.updated||'')<=obj.deletedAt){S.pushed[r.id]='†'+obj.deletedAt;}
+          continue;
+        }
+        if(db.deleted[r.id]&&db.deleted[r.id]>=(obj.updated||''))continue;
+        if(!cur){db.patients.push(obj);S.pushed[r.id]=obj.updated;changed=true;}
+        else if((obj.updated||'')>(cur.updated||'')){db.patients[i]=obj;S.pushed[r.id]=obj.updated;changed=true;}
+        else if(obj.updated===cur.updated)S.pushed[r.id]=cur.updated;
+      }
+      if(rows.length<500)break;
+      since=rows[rows.length-1].updated_at;
+    }
+    if(changed){localStorage.setItem(KEY,JSON.stringify(db));}
+    /* 2. Enviar cambios locales */
+    const out=[];
+    for(const p of db.patients){const u=p.updated;if(S.pushed[p.id]!==u)out.push({mark:[p.id,u],row:{user_id:S.uid,id:p.id,deleted:false,data:await enc(p)}});}
+    for(const [id,at] of Object.entries(db.deleted)){if(!P(id)&&S.pushed[id]!=='†'+at)out.push({mark:[id,'†'+at],row:{user_id:S.uid,id,deleted:true,data:await enc({deletedAt:at})}});}
+    const cfg=JSON.stringify(db.labList);if(S.cfg!==cfg)out.push({mark:['__cfg',cfg],row:{user_id:S.uid,id:'__config',deleted:false,data:await enc({labList:db.labList})}});
+    for(let i=0;i<out.length;i+=40){
+      const part=out.slice(i,i+40);
+      await rest('records?on_conflict=user_id,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(part.map(x=>x.row))});
+      part.forEach(({mark:[id,v]})=>{if(id==='__cfg')S.cfg=v;else S.pushed[id]=v;});
+    }
+    S.last=new Date().toISOString();saveS();setSync('ok');
+    if(changed)render();
+  }catch(e){
+    saveS();
+    if(e.code==='key')setSync('key','Los datos del servidor no se pueden descifrar con la clave de este equipo.');
+    else if(e.code==='auth')setSync('auth',e.message);
+    else if(!navigator.onLine||e instanceof TypeError)setSync('offline',e.message);
+    else setSync('error',e.message);
+  }finally{
+    syncing=false;
+    if(syncAgain){syncAgain=false;scheduleSync(300);}
+  }
+}
+
+function openSync(){
+  if(!window.crypto||!crypto.subtle){alert('La sincronización necesita abrir la app desde su dirección https (no como archivo).');return;}
+  if(syncOn()){
+    openDlg('Sincronización',`<p>Conectado como <b>${esc(S.email)}</b>.</p>
+      <p>Estado: ${syncPill()}</p>${syncSt.msg?`<p class="small">${esc(syncSt.msg)}</p>`:''}
+      <p class="small">Los datos se cifran en este equipo antes de enviarse. El servidor solo guarda información ilegible. Se sincroniza al abrir la app, al guardar cambios, al recuperar conexión y cada minuto.</p>
+      <div class="row"><button type="button" onclick="syncNow()">⟳ Sincronizar ahora</button><span class="spacer"></span><button type="button" class="danger" onclick="logoutSync()">Desconectar este equipo</button></div>`,{saveLabel:'Cerrar',onSave:()=>{}});
+    return;
+  }
+  const prev=S||{};
+  openDlg('Activar sincronización',`<p class="small">Usa la <b>misma cuenta y la misma clave de cifrado</b> en tu Mac y en tu iPhone. Ver la guía <i>COMO-INSTALAR</i> para crear la cuenta.</p>
+    <div class="grid g2">${fld('url','URL del proyecto (Supabase)',prev.url||'','url','placeholder="https://xxxx.supabase.co"')}${fld('key','Publishable / anon key',prev.key||'')}</div>
+    <div class="grid g2" style="margin-top:10px">${fld('email','Correo de la cuenta',prev.email||'','email','autocomplete="username"')}${fld('pass','Contraseña de la cuenta','','password','autocomplete="current-password"')}</div>
+    <div class="grid g2" style="margin-top:10px">${fld('k1','Clave de cifrado (mín. 10 caracteres)','','password','autocomplete="new-password"')}${fld('k2','Repite la clave de cifrado','','password','autocomplete="new-password"')}</div>
+    <p class="small" style="margin-top:10px">⚠ La clave de cifrado <b>no se puede recuperar</b>. Si la olvidas, los datos de la nube quedan ilegibles (los de cada equipo siguen ahí). Anótala en un lugar seguro.</p>
+    <p id="syncErr" style="color:var(--bad)"></p>`,{saveLabel:'Conectar',onSave:v=>{connectSync(v);return false;}});
+}
+async function connectSync(v){
+  const err=m=>{const el=document.getElementById('syncErr');if(el)el.textContent=m;};
+  if(!/^https:\/\//.test(v.url)&&!/^http:\/\/localhost/.test(v.url))return err('La URL debe empezar con https://');
+  if(!v.key||!v.email||!v.pass)return err('Completa todos los campos.');
+  if(v.k1.length<10)return err('La clave de cifrado debe tener al menos 10 caracteres.');
+  if(v.k1!==v.k2)return err('Las claves de cifrado no coinciden.');
+  const btn=document.getElementById('dOk');btn.disabled=true;btn.textContent='Conectando…';
+  try{
+    const cfg={url:v.url.trim(),key:v.key.trim(),email:v.email.trim()};
+    setTok(await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:cfg.email,password:v.pass})},cfg),cfg);
+    cfg.k=await deriveKey(v.k1,cfg.email);
+    const key=await crypto.subtle.importKey('raw',unb64(cfg.k),'AES-GCM',false,['encrypt','decrypt']);
+    const probe=await api('/rest/v1/records?select=data&data=not.is.null&limit=1',{headers:{Authorization:'Bearer '+cfg.at}},cfg);
+    if(probe.length){try{await dec(probe[0].data,key);}catch(e){throw new Error('La clave de cifrado no coincide con la usada en tu otro equipo.');}}
+    S={...cfg,pushed:{},cursor:null,cfg:null,last:null};cryptoKey=key;saveS();
+    dlg.close();toast('Sincronización activada');setSync('busy');await syncNow();render();
+  }catch(e){
+    btn.disabled=false;btn.textContent='Conectar';
+    err(e.status===400||e.status===401?'Correo o contraseña incorrectos (o la cuenta no está confirmada).':e instanceof TypeError?'No se pudo conectar. Revisa la URL y tu conexión.':e.message);
+  }
+}
+function logoutSync(){if(!confirm('¿Desconectar este equipo? Los pacientes guardados aquí se mantienen, pero dejarán de sincronizarse.'))return;S={url:S.url,key:S.key,email:S.email};saveS();cryptoKey=null;setSync('off');dlg.close();render();}
+
+window.addEventListener('online',()=>scheduleSync(200));
+window.addEventListener('offline',()=>syncOn()&&setSync('offline'));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync(200);});
+setInterval(()=>{if(document.visibilityState==='visible')syncNow();},60000);
+
+let persisted=false;
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(r=>persisted=r).catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+if(syncOn())syncNow();
+</script>
+</body>
+</html>
