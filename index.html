@@ -223,6 +223,47 @@ function load(){
 function save(){db.savedAt=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(db));if(typeof scheduleSync==='function')scheduleSync();}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const P=id=>db.patients.find(p=>p.id===id);
+/* ===== Modo seudonimizado: nombre y RUT solo en este equipo ===== */
+const IDKEY='registro-uci-ids';
+let IDS={};try{IDS=JSON.parse(localStorage.getItem(IDKEY))||{};}catch(e){}
+const saveIds=()=>localStorage.setItem(IDKEY,JSON.stringify(IDS));
+const seudo=()=>!!(db.settings&&db.settings.seudo);
+const nm=p=>seudo()?((IDS[p.id]&&IDS[p.id].nombre)||p.iniciales||'(sin iniciales)'):(p.nombre||'(sin nombre)');
+const rutOf=p=>seudo()?((IDS[p.id]&&IDS[p.id].rut)||''):(p.rut||'');
+const STOP=['de','del','la','las','los','y','san','santa','van','von','da','di'];
+function iniciales(nombre){return String(nombre||'').trim().split(/\s+/).filter(w=>w&&!STOP.includes(w.toLowerCase())).map(w=>w[0].toUpperCase()+'.').join('');}
+function accentRx(t){const m={a:'[aáà]',e:'[eéè]',i:'[iíì]',o:'[oóò]',u:'[uúüù]',n:'[nñ]'};
+  return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/[aeioun]/g,c=>m[c]);}
+/* Reemplaza nombre, apellidos y RUT del paciente dentro de los textos libres */
+function scrubText(p,nombre,rut,ini){
+  const toks=String(nombre||'').split(/\s+/).filter(w=>w.length>=3&&!STOP.includes(w.toLowerCase()));
+  const nameRx=toks.map(t=>new RegExp('(^|[^\\p{L}])'+accentRx(t)+'(?=$|[^\\p{L}])','giu'));
+  const rutRx=[];const rutD=String(rut||'').replace(/[^0-9kK]/g,'');
+  if(rutD.length>=7){const body=rutD.slice(0,-1),dv=rutD.slice(-1);rutRx.push(new RegExp(body.replace(/(\d)(?=(\d{3})+$)/g,'$1\\.?')+'\\s*-?\\s*'+dv+'(?![0-9kK])','gi'));}
+  let count=0;
+  const fix=str=>{if(!str)return str;let o=String(str);
+    for(const r of rutRx)o=o.replace(r,()=>{count++;return '[RUT]';});
+    for(const r of nameRx)o=o.replace(r,(m,pre)=>{count++;return pre+ini;});
+    const ei=ini.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');o=o.replace(new RegExp(ei+'(\\s+'+ei+')+','g'),ini);
+    return o;};
+  p.dg=fix(p.dg);p.labNotas=fix(p.labNotas);p.alergias=fix(p.alergias);
+  ['evol','intervenciones','pendientes','niveles','farmacos','cultivos'].forEach(k=>(p[k]||[]).forEach(x=>{x.texto=fix(x.texto);}));
+  return count;
+}
+/* Pasa nombre/RUT de los pacientes a este equipo y los quita de los datos que se sincronizan */
+function seudonimizar(){
+  const rep=[];
+  for(const p of db.patients){
+    if(!p.nombre&&!p.rut)continue;
+    const ini=p.iniciales||iniciales(p.nombre)||'?';
+    IDS[p.id]={nombre:p.nombre||(IDS[p.id]&&IDS[p.id].nombre)||'',rut:p.rut||(IDS[p.id]&&IDS[p.id].rut)||''};
+    const n=scrubText(p,p.nombre,p.rut,ini);
+    p.iniciales=ini;p.nombre='';p.rut='';p.updated=new Date().toISOString();
+    rep.push({ini,cama:p.cama,n});
+  }
+  saveIds();save();return rep;
+}
+function afterImport(){if(seudo()){const r=seudonimizar();if(r.length)toast(`${r.length} paciente(s) seudonimizados`);}}
 function touch(p){p.updated=new Date().toISOString();save();}
 
 /* ================= Utilidades ================= */
@@ -284,15 +325,15 @@ function render(){
 function filtered(){
   const q=ui.q.trim().toLowerCase();
   return db.patients.filter(p=>ui.filt==='todos'||p.estado===ui.filt)
-   .filter(p=>!q||[p.nombre,p.rut,p.cama,p.dg].join(' ').toLowerCase().includes(q))
-   .sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true})||a.nombre.localeCompare(b.nombre));
+   .filter(p=>!q||[nm(p),p.iniciales,rutOf(p),p.nombre,p.cama,p.dg].join(' ').toLowerCase().includes(q))
+   .sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true})||nm(a).localeCompare(nm(b)));
 }
 function renderList(){
   const list=filtered(),el=document.getElementById('plist');
   if(!list.length){el.innerHTML=`<div class="empty">${db.patients.length?'Sin resultados':'Aún no hay pacientes.<br>Crea uno con “+ Nuevo” o importa tu planilla.'}</div>`;return;}
   el.innerHTML=list.map(p=>{const np=openPend(p).length;return `<div class="pitem ${ui.sel===p.id&&ui.view==='patient'?'sel':''}" data-open="${p.id}">
     <div class="bed">${esc(p.cama||'—')}</div>
-    <div style="min-width:0"><div class="pname">${esc(p.nombre||'(sin nombre)')}</div><div class="psub">Día ${diaHosp(p)} · ${esc(firstLine(p.dg)||'sin diagnóstico')}</div></div>
+    <div style="min-width:0"><div class="pname">${esc(nm(p))}</div><div class="psub">Día ${diaHosp(p)} · ${esc(firstLine(p.dg)||'sin diagnóstico')}</div></div>
     <div>${np?`<span class="badge">${np}</span>`:''}</div></div>`}).join('');
 }
 const firstLine=s=>String(s||'').split('\n').map(x=>x.replace(/^\s*\d+[.)-]\s*/,'').trim()).find(Boolean)||'';
@@ -303,13 +344,13 @@ function viewBoard(){
   const backupWarn=!syncOn()&&db.patients.length&&(!db.lastBackup||days(db.lastBackup.slice(0,10))>=3);
   return `${backupWarn?`<div class="banner">⚠ Los datos viven solo en este navegador. ${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Nunca has descargado un respaldo.'}<span class="spacer"></span><button onclick="exportJSON()">Descargar respaldo</button></div>`:''}
   <div class="row" style="margin-bottom:14px"><h2>Panel de hospitalizados</h2><span class="badge blue">${act.length}</span>${syncPill()}<span class="spacer"></span><button class="primary board-wrap" onclick="addPatient()">+ Nuevo paciente</button></div>
-  ${act.length?`<div class="mcards">${act.map(p=>{const np=openPend(p).length;return `<div class="mcard" data-open="${p.id}"><div class="top"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><div style="flex:1;min-width:0"><div class="pname">${esc(p.nombre)}</div><div class="psub">Día ${diaHosp(p)} · ${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></div>${np?`<span class="badge">${np} pend.</span>`:'<span class="badge ok">✓</span>'}</div>
+  ${act.length?`<div class="mcards">${act.map(p=>{const np=openPend(p).length;return `<div class="mcard" data-open="${p.id}"><div class="top"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><div style="flex:1;min-width:0"><div class="pname">${esc(nm(p))}</div><div class="psub">Día ${diaHosp(p)} · ${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></div>${np?`<span class="badge">${np} pend.</span>`:'<span class="badge ok">✓</span>'}</div>
     <div style="margin-top:6px">${esc(firstLine(p.dg))}</div>
     ${activeDrugs(p).length?`<div style="margin-top:6px">${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')}</div>`:''}</div>`}).join('')}</div>
   <div class="card scrollx board-wrap" style="padding:0"><table class="board"><thead><tr><th>Cama</th><th>Paciente</th><th>Día</th><th>Diagnóstico principal</th><th>Antimicrobianos / fármacos</th><th>Última evolución</th><th>Pend.</th></tr></thead><tbody>
   ${act.map(p=>{const ev=[...p.evol].sort(byDateDesc)[0];const np=openPend(p).length;return `<tr data-open="${p.id}">
     <td><b>${esc(p.cama||'—')}</b></td>
-    <td><b>${esc(p.nombre)}</b><div class="small">${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></td>
+    <td><b>${esc(nm(p))}</b><div class="small">${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></td>
     <td>${diaHosp(p)}</td>
     <td>${esc(firstLine(p.dg))}</td>
     <td>${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')||'<span class="small">—</span>'}</td>
@@ -323,7 +364,7 @@ function viewBoard(){
 function viewPend(){
   const act=db.patients.filter(p=>p.estado==='activo'&&openPend(p).length);
   return `<div class="row" style="margin-bottom:14px"><button class="ghost menu-btn" onclick="openSide()">☰</button><h2>Pendientes de todos los pacientes</h2></div>
-  ${act.length?act.map(p=>`<div class="card"><div class="row"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><b style="cursor:pointer" data-open="${p.id}">${esc(p.nombre)}</b></div>
+  ${act.length?act.map(p=>`<div class="card"><div class="row"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><b style="cursor:pointer" data-open="${p.id}">${esc(nm(p))}</b></div>
    ${openPend(p).map(x=>pendRow(p,x)).join('')}</div>`).join(''):'<div class="card empty">Sin pendientes abiertos 🎉</div>'}`;
 }
 function pendRow(p,x){return `<div class="chk ${x.hecho?'done':''}"><input type="checkbox" ${x.hecho?'checked':''} onchange="togglePend('${p.id}','${x.id}')"><div class="t">${esc(x.texto)}<div class="small">${x.fecha?fmt(x.fecha):''}${x.hecho&&x.fechaHecho?' · resuelto '+fmt(x.fechaHecho):''}</div></div><button type="button" class="ghost" onclick="editItem('${p.id}','pendientes','${x.id}')">✎</button></div>`;}
@@ -334,7 +375,7 @@ function viewHandoff(){
   return `<div class="row no-print" style="margin-bottom:14px"><button class="ghost menu-btn" onclick="openSide()">☰</button><h2>Entrega de turno</h2><span class="spacer"></span><button class="primary" onclick="window.print()">🖨 Imprimir / PDF</button></div>
   <div class="print-only"><h2>Entrega de turno UCI · ${fmtY(today())}</h2><br></div>
   ${act.map(p=>{const ev=[...p.evol].sort(byDateDesc)[0];const c=calc(p);return `<div class="card">
-   <div class="row"><b style="font-size:16px">Cama ${esc(p.cama||'—')} · ${esc(p.nombre)}</b><span class="small">${esc(p.rut)} · ${esc(p.edad)}a · ${esc(p.peso)}kg · Día ${diaHosp(p)}${c.clcr?` · ClCr ${c.clcr.toFixed(0)}`:''}</span></div>
+   <div class="row"><b style="font-size:16px">Cama ${esc(p.cama||'—')} · ${esc(nm(p))}</b><span class="small">${esc(rutOf(p))} · ${esc(p.edad)}a · ${esc(p.peso)}kg · Día ${diaHosp(p)}${c.clcr?` · ClCr ${c.clcr.toFixed(0)}`:''}</span></div>
    ${p.alergias?`<div><span class="badge bad">Alergias: ${esc(p.alergias)}</span></div>`:''}
    <div class="grid g2" style="margin-top:8px"><div><label>Diagnósticos</label><div class="pre">${esc(p.dg)}</div></div>
    <div><label>Última evolución ${ev?fmt(ev.fecha):''}</label><div class="pre">${esc(ev?.texto||'—')}</div>
@@ -350,8 +391,8 @@ function viewPatient(p){
   return `<div class="card phead">
     <div class="row"><button class="ghost menu-btn" onclick="openSide()">☰</button>
       <span class="bed" style="width:52px;font-size:15px">${esc(p.cama||'—')}</span>
-      <div><h2>${esc(p.nombre||'(sin nombre)')}</h2>
-      <div class="meta"><span>RUT <b>${esc(p.rut||'—')}</b></span><span>Ingreso <b>${fmtY(p.fi)||'—'}</b></span><span>Día <b>${diaHosp(p)}</b></span>${p.estado==='alta'?`<span class="badge">Guardado ${p.fechaAlta?fmt(p.fechaAlta):''}${p.motivoAlta?' · '+esc(p.motivoAlta):''}</span>`:''}</div></div>
+      <div><h2>${esc(nm(p))}</h2>
+      <div class="meta"><span>RUT <b>${esc(rutOf(p)||'—')}</b></span>${seudo()?`<span class="badge blue" title="Nombre y RUT guardados solo en este equipo. En la nube el paciente es: ${esc(p.iniciales||'')}">🔒 ${esc(p.iniciales||'')}</span>`:''}<span>Ingreso <b>${fmtY(p.fi)||'—'}</b></span><span>Día <b>${diaHosp(p)}</b></span>${p.estado==='alta'?`<span class="badge">Guardado ${p.fechaAlta?fmt(p.fechaAlta):''}${p.motivoAlta?' · '+esc(p.motivoAlta):''}</span>`:''}</div></div>
       <span class="spacer"></span>
       <button onclick="editPatient('${p.id}')">✎ Editar datos</button>
       ${p.estado==='activo'?`<button onclick="archive('${p.id}')">Dar de alta / guardar</button>`:`<button onclick="reactivate('${p.id}')">Reingresar</button>`}
@@ -478,7 +519,7 @@ function chartBody(p,k){
 }
 function labChart(pid,k){
   const p=P(pid);const ks=chartKeys(p);const name=x=>x===DK_CKD?'CKD-EPI 2021 (calculado)':x===DK_CG?'ClCr Cockcroft-Gault (calculado)':x;
-  openDlg('Tendencia · '+p.nombre,`<select id="chartSel" style="margin-bottom:10px">${ks.map(x=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(name(x))}</option>`).join('')}</select><div id="chartBox">${chartBody(p,k)}</div>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});
+  openDlg('Tendencia · '+nm(p),`<select id="chartSel" style="margin-bottom:10px">${ks.map(x=>`<option value="${esc(x)}" ${x===k?'selected':''}>${esc(name(x))}</option>`).join('')}</select><div id="chartBox">${chartBody(p,k)}</div>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});
   document.getElementById('chartSel').onchange=e=>{document.getElementById('chartBox').innerHTML=chartBody(p,e.target.value);chartPick(chartState.pts.length-1);};
   if(chartState.pts.length)chartPick(chartState.pts.length-1);
 }
@@ -493,7 +534,7 @@ function renalInfo(pid){
     ['Cockcroft-Gault · peso ideal',r(c.clcrPI),'mL/min',c.pi?`PI ${c.pi.toFixed(0)} kg (si el peso real es menor, usa el real). Requiere talla.`:'Requiere talla.'],
     ['Cockcroft-Gault · peso ajustado',r(c.clcrPA),'mL/min',c.pa?`PA ${c.pa.toFixed(0)} kg = PI + 0.4 × (peso − PI)`:'Solo si peso > 120% del peso ideal.'],
   ];
-  openDlg('Función renal · '+p.nombre,`
+  openDlg('Función renal · '+nm(p),`
    ${c.faltan.length?`<div class="banner">Falta: <b>${c.faltan.join(', ')}</b>. Complétalo en “Editar datos”.</div>`:''}
    <div class="small" style="margin-bottom:8px">Creatinina usada: <b>${c.cr?c.cr.v+' mg/dL':'—'}</b> ${c.cr?(c.cr.fecha?'del '+fmtY(c.cr.fecha):'(control sin fecha)'):''} · Edad ${esc(p.edad||'—')} · Sexo ${esc(p.sexo||'—')} · Peso ${esc(p.peso||'—')} kg · Talla ${esc(p.talla||'—')} cm</div>
    <table><thead><tr><th>Fórmula</th><th>Resultado</th><th>Notas</th></tr></thead><tbody>
@@ -521,11 +562,19 @@ const fld=(f,l,v='',type='text',extra='')=>`<div><label>${l}</label><input data-
 const area=(f,l,v='',rows=5,ph='')=>`<div><label>${l}</label><textarea data-f="${f}" rows="${rows}" placeholder="${esc(ph)}">${esc(v)}</textarea></div>`;
 const sel=(f,l,v,opts)=>`<div><label>${l}</label><select data-f="${f}">${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></div>`;
 
-function patientForm(p){return `<div class="grid g3">${fld('nombre','Nombre completo',p.nombre)}${fld('rut','RUT',p.rut)}${fld('cama','Cama',p.cama)}</div>
+function patientForm(p){const L=IDS[p.id]||{};return (seudo()?`<div class="grid g3">${fld('iniciales','Iniciales (se sincronizan)',p.iniciales||'','text','placeholder="Ej: I.R.A."')}${fld('cama','Cama',p.cama)}<div></div></div>
+  <div class="grid g2" style="margin-top:10px">${fld('nombreLocal','🔒 Nombre completo (solo en este equipo)',L.nombre||'','text','placeholder="Opcional"')}${fld('rutLocal','🔒 RUT (solo en este equipo)',L.rut||'','text','placeholder="Opcional"')}</div>`
+  :`<div class="grid g3">${fld('nombre','Nombre completo',p.nombre)}${fld('rut','RUT',p.rut)}${fld('cama','Cama',p.cama)}</div>`)+`
   <div class="grid g6" style="margin-top:10px">${fld('fi','Fecha ingreso',p.fi,'date')}${fld('edad','Edad (años)',p.edad,'number')}${sel('sexo','Sexo',p.sexo,['','M','F'])}${fld('peso','Peso (kg)',p.peso,'number','step="0.1"')}${fld('talla','Talla (cm)',p.talla,'number')}${fld('alergias','Alergias',p.alergias)}</div>
   <div style="margin-top:10px">${area('dg','Diagnósticos / antecedentes',p.dg,8,'1. Insuficiencia respiratoria aguda…\n2. …')}</div>`;}
-function addPatient(){const p=newPatient();openDlg('Nuevo paciente',patientForm(p),{onSave:v=>{if(!v.nombre){alert('Ingresa al menos el nombre');return false;}Object.assign(p,v);db.patients.push(p);touch(p);ui.sel=p.id;ui.view='patient';ui.tab='resumen';ui.filt='activo';document.getElementById('filt').value='activo';}});}
-function editPatient(id){const p=P(id);openDlg('Editar paciente',patientForm(p),{onSave:v=>{Object.assign(p,v);touch(p);},onDelete:()=>{db.patients=db.patients.filter(x=>x!==p);db.deleted=db.deleted||{};db.deleted[p.id]=new Date().toISOString();save();ui.view='board';}});}
+function applyForm(p,v){
+  if(seudo()){const loc={nombre:v.nombreLocal||'',rut:v.rutLocal||''};delete v.nombreLocal;delete v.rutLocal;
+    if(!v.iniciales)v.iniciales=iniciales(loc.nombre);if(!v.iniciales){alert('Ingresa las iniciales (o el nombre, y se calculan solas).');return false;}
+    v.nombre='';v.rut='';if(loc.nombre||loc.rut)IDS[p.id]=loc;else delete IDS[p.id];saveIds();}
+  else if(!v.nombre){alert('Ingresa al menos el nombre');return false;}
+  Object.assign(p,v);return true;}
+function addPatient(){const p=newPatient();openDlg('Nuevo paciente',patientForm(p),{onSave:v=>{if(!applyForm(p,v))return false;db.patients.push(p);touch(p);ui.sel=p.id;ui.view='patient';ui.tab='resumen';ui.filt='activo';document.getElementById('filt').value='activo';}});}
+function editPatient(id){const p=P(id);openDlg('Editar paciente',patientForm(p),{onSave:v=>{if(!applyForm(p,v))return false;touch(p);},onDelete:()=>{db.patients=db.patients.filter(x=>x!==p);db.deleted=db.deleted||{};db.deleted[p.id]=new Date().toISOString();delete IDS[p.id];saveIds();save();ui.view='board';}});}
 function editDg(id){const p=P(id);openDlg('Diagnósticos',area('dg','Diagnósticos / antecedentes',p.dg,14),{onSave:v=>{p.dg=v.dg;touch(p);}});}
 function editLabNotes(id){const p=P(id);openDlg('Notas de exámenes',area('labNotas','Texto libre',p.labNotas,12),{onSave:v=>{p.labNotas=v.labNotas;touch(p);}});}
 function archive(id){const p=P(id);openDlg('Dar de alta / guardar paciente',`<div class="grid g2">${fld('fechaAlta','Fecha',today(),'date')}${sel('motivoAlta','Motivo',p.motivoAlta||'Traslado',['Traslado','Alta','Fallecido','Otro'])}</div><p class="small">El paciente pasa a “Guardados” con todo su historial. Puedes reingresarlo después.</p>`,{saveLabel:'Guardar',onSave:v=>{p.estado='alta';Object.assign(p,v);touch(p);}});}
@@ -547,7 +596,7 @@ const FORMS={
 const TITLES={evol:'evolución',cultivos:'cultivo',farmacos:'fármaco',niveles:'nivel plasmático',pendientes:'pendiente',intervenciones:'intervención'};
 const NUEVO={evol:'Nueva evolución',cultivos:'Nuevo cultivo',farmacos:'Nuevo fármaco',niveles:'Nuevo nivel plasmático',pendientes:'Nuevo pendiente',intervenciones:'Nueva intervención'};
 function addItem(pid,kind){const p=P(pid);const x={id:uid(),fecha:today(),ts:Date.now()};
-  openDlg(NUEVO[kind]+' · '+p.nombre,FORMS[kind](x),{onSave:v=>{if(kind==='farmacos'&&!v.nombre){alert('Ingresa el fármaco');return false;}
+  openDlg(NUEVO[kind]+' · '+nm(p),FORMS[kind](x),{onSave:v=>{if(kind==='farmacos'&&!v.nombre){alert('Ingresa el fármaco');return false;}
     Object.assign(x,v);if(kind==='pendientes'&&x.hecho)x.fechaHecho=today();p[kind].push(x);touch(p);toast('Guardado');}});}
 function editItem(pid,kind,id){const p=P(pid),x=p[kind].find(i=>i.id===id);
   openDlg('Editar '+TITLES[kind],FORMS[kind](x),{onSave:v=>{if(kind==='pendientes'&&v.hecho&&!x.hecho)x.fechaHecho=today();Object.assign(x,v);touch(p);},onDelete:()=>{p[kind]=p[kind].filter(i=>i!==x);touch(p);}});}
@@ -557,7 +606,7 @@ function stopDrug(pid,id){const p=P(pid),f=p.farmacos.find(i=>i.id===id);f.fin=t
 function addLab(pid,lid){
   const p=P(pid);const ex=lid&&p.labs.find(l=>l.id===lid);const l=ex||{id:uid(),fecha:today(),hora:'',v:{}};
   const keys=[...db.labList,...Object.keys(l.v).filter(k=>!db.labList.includes(k))];
-  openDlg((ex?'Editar':'Ingresar')+' exámenes · '+p.nombre,`<div class="grid g3">${fld('fecha','Fecha',l.fecha,'date')}${fld('hora','Hora (opcional)',l.hora,'time')}${fld('__new','Agregar parámetro nuevo',"",'text','placeholder="ej. Troponina"')}</div>
+  openDlg((ex?'Editar':'Ingresar')+' exámenes · '+nm(p),`<div class="grid g3">${fld('fecha','Fecha',l.fecha,'date')}${fld('hora','Hora (opcional)',l.hora,'time')}${fld('__new','Agregar parámetro nuevo',"",'text','placeholder="ej. Troponina"')}</div>
    <div class="small" style="margin:8px 0">Deja en blanco lo que no se tomó. Puedes usar coma o punto decimal.</div>
    <div class="grid g6">${keys.map(k=>`<div><label>${esc(k)}</label><input data-lab="${esc(k)}" value="${esc(l.v[k]??'')}" inputmode="decimal"></div>`).join('')}</div>`,
   {onSave:v=>{const vals={};dlg.querySelectorAll('[data-lab]').forEach(e=>{if(e.value.trim()!=='')vals[e.dataset.lab]=e.value.trim();});
@@ -573,7 +622,7 @@ function exportJSON(){db.lastBackup=new Date().toISOString();save();download(`re
 function exportCSV(){
   const head=['Cama','Paciente','Dg','Evolucion','PM','Cultivos','Fechas IM','NP Fármacos','Pendientes','Intervencion','Estado'];
   const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
-  const rows=db.patients.map(p=>[p.cama,[p.nombre,p.rut,p.fi?'FI: '+fmt(p.fi):'',p.edad?p.edad+'a':'',p.peso?p.peso+'Kg':'',p.talla?p.talla+'cm':''].filter(Boolean).join('\n'),p.dg,
+  const rows=db.patients.map(p=>[p.cama,[seudo()?p.iniciales:p.nombre,seudo()?'':p.rut,p.fi?'FI: '+fmt(p.fi):'',p.edad?p.edad+'a':'',p.peso?p.peso+'Kg':'',p.talla?p.talla+'cm':''].filter(Boolean).join('\n'),p.dg,
     [...p.evol].sort(byDateDesc).map(e=>fmt(e.fecha)+': '+e.texto).join('\n'),
     [labText(p),p.labNotas].filter(Boolean).join('\n\n'),
     [...p.cultivos].sort(byDateDesc).map(c=>`${fmt(c.fecha)} ${c.muestra||''}: ${c.resultado||''} ${c.germen||''} ${c.texto||''}`.trim()).join('\n'),
@@ -594,12 +643,15 @@ function pickFile(){document.getElementById('file').click();}
 document.getElementById('file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;const text=await f.text();
   if(f.name.toLowerCase().endsWith('.json')){
-    try{const d=JSON.parse(text);if(!d.patients)throw 0;
-      if(!db.patients.length){db=d;db.labList=db.labList||LABS.slice();save();ui.view='board';render();toast('Respaldo restaurado');return;}
+    try{const d=JSON.parse(text);
+      if(d.type==='registro-uci-ids'){let n=0;for(const [id,v] of Object.entries(d.ids||{})){if(P(id)){IDS[id]=v;n++;}}saveIds();render();toast(`Nombres cargados para ${n} paciente(s)`);
+        alert(`Se cargaron los nombres de ${n} paciente(s) en este equipo.\n\nRecuerda borrar el archivo de nombres que usaste para el traspaso.`);return;}
+      if(!d.patients)throw 0;
+      const keepSet=db.settings;if(!db.patients.length){db=d;db.labList=db.labList||LABS.slice();db.settings={...(d.settings||{}),...(keepSet||{})};save();afterImport();ui.view='board';render();toast('Respaldo restaurado');return;}
       openDlg('Importar respaldo',`<p>El respaldo tiene <b>${d.patients.length}</b> paciente(s). En este equipo hay <b>${db.patients.length}</b>.</p>
         <label style="display:flex;gap:8px;color:var(--ink);margin:10px 0"><input type="radio" name="m" data-f="merge" checked style="width:auto"> <span><b>Combinar (recomendado)</b><br><span class="small">Junta ambos. Si un paciente está en los dos, conserva la versión editada más recientemente. Úsalo para pasar datos entre computador y celular.</span></span></label>
         <label style="display:flex;gap:8px;color:var(--ink)"><input type="radio" name="m" style="width:auto"> <span><b>Reemplazar todo</b><br><span class="small">Borra lo de este equipo y deja solo el respaldo.</span></span></label>`,
-        {saveLabel:'Importar',onSave:v=>{if(v.merge){const r=mergeDb(d);toast(`${r.added} nuevos · ${r.updated} actualizados`);}else{db=d;db.labList=db.labList||LABS.slice();save();toast('Respaldo restaurado');}ui.view='board';}});
+        {saveLabel:'Importar',onSave:v=>{if(v.merge){const r=mergeDb(d);toast(`${r.added} nuevos · ${r.updated} actualizados`);}else{db=d;db.labList=db.labList||LABS.slice();db.settings={...(d.settings||{}),...(keepSet||{})};save();toast('Respaldo restaurado');}afterImport();ui.view='board';}});
     }catch(_){alert('El archivo no es un respaldo válido.');}
   }else importSheetCSV(text);
 };
@@ -649,7 +701,7 @@ function importSheetCSV(text){
     p.intervenciones=splitDated(col(r,'intervencion'),yr).map(e=>({id:uid(),fecha:e.fecha||today(),texto:e.texto,tipo:'',aceptada:''}));
     db.patients.push(p);n++;
   }
-  save();ui.view='board';render();toast(`${n} paciente(s) importados`);
+  save();afterImport();ui.view='board';render();toast(`${n} paciente(s) importados`);
   if(n)alert(`Se importaron ${n} paciente(s). Revisa cada ficha: completa cama, sexo y separa los exámenes (quedaron en “Notas de exámenes”).`);
 }
 
@@ -663,6 +715,7 @@ document.querySelector('[data-bn=list]').onclick=openSide;
 document.querySelector('[data-bn=new]').onclick=addPatient;
 document.querySelector('[data-bn=more]').onclick=()=>openDlg('Más opciones',`<div class="grid" style="gap:8px">
   <button type="button" onclick="dlg.close();openSync()">☁ Sincronización</button>
+  <button type="button" onclick="dlg.close();openPrivacy()">🔒 Privacidad (modo seudonimizado)</button>
   <button type="button" onclick="dlg.close();ui.view='handoff';render()">🖨 Entrega de turno</button>
   <button type="button" onclick="dlg.close();exportJSON()">⬇ Descargar respaldo</button>
   <button type="button" onclick="dlg.close();pickFile()">⬆ Importar respaldo o CSV</button>
@@ -675,7 +728,38 @@ document.getElementById('btnExport').onclick=exportJSON;
 document.getElementById('btnImport').onclick=pickFile;
 document.getElementById('btnCsv').onclick=exportCSV;
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&dlg.open){e.preventDefault();document.getElementById('dOk').click();}});
-window.addEventListener('storage',e=>{if(e.key===KEY){db=load();render();}});
+window.addEventListener('storage',e=>{if(e.key===KEY){db=load();render();}if(e.key===IDKEY){try{IDS=JSON.parse(e.newValue)||{};}catch(_){}render();}});
+function openPrivacy(){
+  const nLoc=Object.keys(IDS).filter(id=>P(id)).length;
+  if(!seudo()){
+    const withName=db.patients.filter(p=>p.nombre||p.rut).length;
+    openDlg('🔒 Modo seudonimizado',`<p>Cada paciente se identifica por <b>cama + iniciales</b>. El <b>nombre completo y el RUT quedan solo en el equipo</b> donde los escribes: no se sincronizan, no van en respaldos ni en el CSV.</p>
+     <p>Al activarlo, en los <b>${withName}</b> paciente(s) con nombre:</p>
+     <ul class="small" style="margin-top:0"><li>Se calculan las iniciales (ej. “Juan Pérez Soto” → J.P.S.).</li><li>Nombre y RUT pasan a este equipo y se borran de la nube en la próxima sincronización.</li>
+     <li><b>Se reemplazan el nombre, apellidos y RUT del paciente dentro de evoluciones, diagnósticos, notas e intervenciones</b> por sus iniciales.</li></ul>
+     <p class="small">⚠ No detecta otros datos identificadores escritos a mano (ciudad, familiares, apodos, nombres con faltas de ortografía). Revisa los textos. Tampoco borra respaldos antiguos ni tu planilla de Google.</p>
+     <p class="small">El ajuste se aplica en todos tus equipos sincronizados.</p>`,
+     {saveLabel:'Activar modo seudonimizado',onSave:()=>{db.settings={...(db.settings||{}),seudo:true};const r=seudonimizar();render();
+       setTimeout(()=>openDlg('Listo: modo seudonimizado activo',`<p><b>${r.length}</b> paciente(s) seudonimizados. Reemplazos de nombre/RUT en textos: <b>${r.reduce((a,x)=>a+x.n,0)}</b>.</p>
+         <table><thead><tr><th>Cama</th><th>Iniciales</th><th>Reemplazos en textos</th></tr></thead><tbody>${r.map(x=>`<tr><td>${esc(x.cama||'—')}</td><td>${esc(x.ini)}</td><td>${x.n}</td></tr>`).join('')}</tbody></table>
+         <p class="small" style="margin-top:10px">En tu otro equipo los pacientes se verán por iniciales. Para ver los nombres allá usa <b>Más → Privacidad → Pasar nombres a otro equipo</b>.</p>`,{saveLabel:'Entendido',noCancel:true,onSave:()=>{}}),50);}});
+    return;
+  }
+  openDlg('🔒 Modo seudonimizado: activo',`<p>Los pacientes se sincronizan solo con <b>iniciales</b>. Este equipo tiene nombre/RUT de <b>${nLoc}</b> de ${db.patients.length} paciente(s).</p>
+    <div class="grid" style="gap:8px">
+     <button type="button" onclick="exportIds()">📤 Pasar nombres a otro equipo</button>
+     <p class="small" style="margin:0">Genera un archivo con los nombres y RUT de este equipo. Pásalo al otro equipo (AirDrop o cable), ábrelo con <b>⬆ Importar</b> y luego <b>bórralo</b> de ambos lados.</p>
+     <button type="button" class="danger" onclick="disableSeudo()">Desactivar modo seudonimizado</button>
+     <p class="small" style="margin:0">Vuelve a guardar el nombre y RUT de este equipo en la ficha, y se sincronizan de nuevo. Los textos que ya se reemplazaron por iniciales no se restauran.</p>
+    </div>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});
+}
+function exportIds(){const ids={};for(const [id,v] of Object.entries(IDS))if(P(id))ids[id]=v;
+  if(!Object.keys(ids).length){alert('Este equipo no tiene nombres guardados.');return;}
+  download(`nombres-registro-uci-${today()}.json`,JSON.stringify({type:'registro-uci-ids',ids}),'application/json');
+  toast('Archivo de nombres descargado. Bórralo después del traspaso.');}
+function disableSeudo(){if(!confirm('¿Desactivar el modo seudonimizado? El nombre y RUT de este equipo volverán a sincronizarse.'))return;
+  for(const p of db.patients){const L=IDS[p.id];if(L){p.nombre=L.nombre||p.iniciales||'';p.rut=L.rut||'';}else if(!p.nombre)p.nombre=p.iniciales||'';p.updated=new Date().toISOString();}
+  db.settings={...(db.settings||{}),seudo:false};save();dlg.close();render();toast('Modo seudonimizado desactivado');}
 /* ================= Sincronización cifrada (Supabase) ================= */
 const SKEY='registro-uci-sync';
 let S=null;try{S=JSON.parse(localStorage.getItem(SKEY));}catch(e){}
@@ -723,7 +807,7 @@ async function syncNow(){
   if(!navigator.onLine){setSync('offline');return;}
   syncing=true;setSync('busy');
   try{
-    let changed=false;
+    let changed=false,seudoPulled=false;
     db.deleted=db.deleted||{};S.pushed=S.pushed||{};
     /* 1. Traer cambios del servidor */
     let since=S.cursor?new Date(new Date(S.cursor).getTime()-120000).toISOString():'1970-01-01T00:00:00Z';
@@ -733,7 +817,7 @@ async function syncNow(){
         if(!S.cursor||r.updated_at>S.cursor)S.cursor=r.updated_at;
         if(!r.data)continue;
         const obj=await dec(r.data);
-        if(r.id==='__config'){(obj.labList||[]).forEach(k=>{if(!db.labList.includes(k)){db.labList.push(k);changed=true;}});continue;}
+        if(r.id==='__config'){(obj.labList||[]).forEach(k=>{if(!db.labList.includes(k)){db.labList.push(k);changed=true;}});const locDirty=(()=>{try{return !!S.cfg&&JSON.parse(S.cfg).s!==seudo();}catch(e){return false;}})();if(!locDirty&&obj.settings&&typeof obj.settings.seudo==='boolean'&&obj.settings.seudo!==seudo()){db.settings={...(db.settings||{}),seudo:obj.settings.seudo};S.cfg=JSON.stringify({l:db.labList,s:obj.settings.seudo});changed=true;seudoPulled=true;}continue;}
         const i=db.patients.findIndex(p=>p.id===r.id),cur=db.patients[i];
         if(r.deleted){
           if(cur&&(cur.updated||'')<=obj.deletedAt){db.patients.splice(i,1);changed=true;if(ui.sel===r.id&&ui.view==='patient')ui.view='board';}
@@ -748,12 +832,13 @@ async function syncNow(){
       if(rows.length<500)break;
       since=rows[rows.length-1].updated_at;
     }
+    if(seudoPulled&&seudo()){seudonimizar();}
     if(changed){localStorage.setItem(KEY,JSON.stringify(db));}
     /* 2. Enviar cambios locales */
     const out=[];
-    for(const p of db.patients){const u=p.updated;if(S.pushed[p.id]!==u)out.push({mark:[p.id,u],row:{user_id:S.uid,id:p.id,deleted:false,data:await enc(p)}});}
+    for(const p of db.patients){const u=p.updated;if(S.pushed[p.id]!==u)out.push({mark:[p.id,u],row:{user_id:S.uid,id:p.id,deleted:false,data:await enc(seudo()?{...p,nombre:'',rut:''}:p)}});}
     for(const [id,at] of Object.entries(db.deleted)){if(!P(id)&&S.pushed[id]!=='†'+at)out.push({mark:[id,'†'+at],row:{user_id:S.uid,id,deleted:true,data:await enc({deletedAt:at})}});}
-    const cfg=JSON.stringify(db.labList);if(S.cfg!==cfg)out.push({mark:['__cfg',cfg],row:{user_id:S.uid,id:'__config',deleted:false,data:await enc({labList:db.labList})}});
+    const cfg=JSON.stringify({l:db.labList,s:!!seudo()});if(S.cfg!==cfg)out.push({mark:['__cfg',cfg],row:{user_id:S.uid,id:'__config',deleted:false,data:await enc({labList:db.labList,settings:{seudo:!!seudo()}})}});
     for(let i=0;i<out.length;i+=40){
       const part=out.slice(i,i+40);
       await rest('records?on_conflict=user_id,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(part.map(x=>x.row))});

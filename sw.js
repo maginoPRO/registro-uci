@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para usarla sin conexión.
 // Al publicar una nueva versión, sube el número de VERSION.
-const VERSION = 'registro-uci-v6';
+const VERSION = 'registro-uci-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
