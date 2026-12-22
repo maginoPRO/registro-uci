@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para usarla sin conexión.
 // Al publicar una nueva versión, sube el número de VERSION.
-const VERSION = 'registro-uci-v9.2';
+const VERSION = 'registro-uci-v9.4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 // Lectores de foto y PDF: pesan unos 8 MB y casi nunca cambian, así que se guardan aparte y se descargan una sola vez.
 const LIBS = 'registro-uci-lectores-1';

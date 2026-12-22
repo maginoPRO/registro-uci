@@ -174,6 +174,7 @@ body.locked .app,body.locked .bottom-nav,body.locked #dlg,body.locked .toast,bod
 body.locked #dlg *,body.covered #dlg *,body.locked .app *,body.covered .app *{visibility:hidden}
 .ralert{background:var(--bad-soft);border-left:4px solid var(--bad);border-radius:0 var(--radius) var(--radius) 0;padding:10px 14px;margin-bottom:14px}
 .ralert.upx{background:var(--ok-soft);border-left-color:var(--ok)}
+.ralert.atb{background:var(--warn-soft);border-left-color:var(--warn)}
 .rbar{margin-bottom:14px}.rbar button:disabled{opacity:.4}
 .ldls{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ldl{padding:4px 8px;font-size:13px}.ldl .k{color:var(--muted)}
 .rgrid{align-items:start}.rgrid>div{min-width:0}
@@ -373,12 +374,12 @@ function viewBoard(){
   return `${backupWarn?`<div class="banner">⚠ ${bd==null?'Nunca has descargado un respaldo.':`Llevas ${bd} días sin descargar un respaldo.`}${syncOn()?'':' Los datos viven solo en este equipo.'}<span class="spacer"></span><button onclick="localStorage.setItem('registro-uci-luego',today());render()">Mañana</button><button onclick="exportJSON()">Descargar respaldo</button></div>`:''}
   <div class="row" style="margin-bottom:14px"><h2>Panel de hospitalizados</h2><span class="badge blue">${act.length}</span>${syncPill()}<span class="spacer"></span>${act.length?'<button onclick="startRound()">▶ Iniciar visita</button>':''}<button class="primary board-wrap" onclick="addPatient()">+ Nuevo paciente</button></div>
   ${act.length?`<div class="mcards">${act.map(p=>{const np=openPend(p).length;return `<div class="mcard" data-open="${p.id}"><div class="top"><span class="bed" style="width:42px">${esc(p.cama||'—')}</span><div style="flex:1;min-width:0"><div class="pname">${esc(nm(p))}</div><div class="psub">Día ${diaHosp(p)} · ${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div></div>${np?`<span class="badge">${np} pend.</span>`:'<span class="badge ok">✓</span>'}</div>
-    <div style="margin-top:6px">${renalBadge(p)} ${esc(firstLine(p.dg))}</div>
+    <div style="margin-top:6px">${renalBadge(p)} ${atbBadge(p)} ${esc(firstLine(p.dg))}</div>
     ${activeDrugs(p).length?`<div style="margin-top:6px">${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')}</div>`:''}</div>`}).join('')}</div>
   <div class="card scrollx board-wrap" style="padding:0"><table class="board"><thead><tr><th>Cama</th><th>Paciente</th><th>Día</th><th>Diagnóstico principal</th><th>Antimicrobianos / fármacos</th><th>Última evolución</th><th>Pend.</th></tr></thead><tbody>
   ${act.map(p=>{const ev=[...p.evol].sort(byDateDesc)[0];const np=openPend(p).length;return `<tr data-open="${p.id}">
     <td><b>${esc(p.cama||'—')}</b></td>
-    <td><b>${esc(nm(p))}</b><div class="small">${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div>${renalBadge(p)}</td>
+    <td><b>${esc(nm(p))}</b><div class="small">${esc(p.edad?p.edad+'a':'')} ${esc(p.peso?p.peso+'kg':'')}</div>${renalBadge(p)} ${atbBadge(p)}</td>
     <td>${diaHosp(p)}</td>
     <td>${esc(firstLine(p.dg))}</td>
     <td>${activeDrugs(p).map(f=>`<span class="badge blue" style="margin:1px">${esc(f.nombre)} d+${days(f.inicio)}</span>`).join(' ')||'<span class="small">—</span>'}</td>
@@ -433,7 +434,7 @@ function viewPatient(p){
       ${kpiBtn(p.id,'ClCr Cockcroft-Gault',c.clcr!=null?c.clcr.toFixed(0)+' <small>mL/min</small>':'—')}
     </div>
   </div>
-  ${renalAlert(p)}
+  ${renalAlert(p)}${atbAlert(p)}
   <div class="tabs">${TABS.map(([k,l])=>`<button class="${ui.tab===k?'on':''}" onclick="setTab('${k}')">${l}${cnt[k]?`<span class="cnt">${cnt[k]}</span>`:''}</button>`).join('')}</div>
   ${tabBody(p)}`;
 }
@@ -490,7 +491,7 @@ function farmTable(p){
   return `<div class="card"><div class="row"><h3>Fármacos (fechas de inicio / término)</h3><span class="spacer"></span><button class="primary" onclick="addItem('${p.id}','farmacos')">+ Nuevo fármaco</button></div>
   ${rows.length?`<div class="scrollx"><table style="margin-top:10px"><thead><tr><th>Fármaco</th><th>Dosis</th><th>Inicio</th><th>Término</th><th>Días</th><th>Notas</th><th></th></tr></thead><tbody>
   ${rows.map(f=>`<tr style="${f.fin?'opacity:.6':''}"><td><b>${esc(f.nombre)}</b></td><td>${esc(f.dosis||'')}</td><td>${fmtY(f.inicio)}</td><td>${f.fin?fmtY(f.fin):'<span class="badge ok">en curso</span>'}</td>
-   <td><span class="badge blue">d+${days(f.inicio,f.fin||today())}</span></td><td class="small pre">${esc(f.texto||'')}</td>
+   <td><span class="badge blue">d+${days(f.inicio,f.fin||today())}</span></td><td class="small pre">${esc([f.texto,revTxt(f)].filter(Boolean).join('\n'))}</td>
    <td>${!f.fin?`<button class="ghost" onclick="stopDrug('${p.id}','${f.id}')" title="Suspender hoy">⏹</button>`:''}<button class="ghost" onclick="editItem('${p.id}','farmacos','${f.id}')">✎</button></td></tr>`).join('')}
   </tbody></table></div>`:'<div class="empty">Sin fármacos registrados</div>'}</div>`;
 }
@@ -621,7 +622,7 @@ const FORMS={
     <div style="margin-top:10px">${fld('dosis','Dosis al tomar la muestra (opcional)',x.dosis,'text','placeholder="1 g c/12h"')}</div>
     <datalist id="dlNP">${['Vancomicina','Amikacina','Gentamicina','Fenitoína','Ác. valproico','Digoxina','Tacrolimus','Voriconazol'].map(o=>`<option>${o}`).join('')}</datalist><div style="margin-top:10px">${area('texto','Interpretación / ajuste',x.texto,3)}</div>`,
   pendientes:x=>`${area('texto','Pendiente',x.texto,3,'Ej: solicitar NP vancomicina')}<div class="grid g2" style="margin-top:10px">${fld('fecha','Fecha',x.fecha,'date')}<div><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" data-f="hecho" style="width:auto" ${x.hecho?'checked':''}> Resuelto</label></div></div>`,
-  intervenciones:x=>`<div class="grid g3">${fld('fecha','Fecha',x.fecha,'date')}${sel('tipo','Tipo',x.tipo||'',['','Ajuste de dosis','Ajuste por función renal','Suspensión','Inicio de fármaco','Cambio de vía','Interacción','RAM','Conciliación','Monitorización NP','Educación / recomendación','Otro'])}${sel('aceptada','Resultado',x.aceptada||'',['','Aceptada','Rechazada','Pendiente'])}</div><div style="margin-top:10px">${area('texto','Intervención',x.texto,5)}</div>`
+  intervenciones:x=>`<div class="grid g3">${fld('fecha','Fecha',x.fecha,'date')}${sel('tipo','Tipo',x.tipo||'',['','Ajuste de dosis','Ajuste por función renal','Suspensión','Inicio de fármaco','Cambio de vía','Interacción','RAM','Conciliación','Monitorización NP','Revisión de antimicrobiano','Desescalamiento','Educación / recomendación','Otro'])}${sel('aceptada','Resultado',x.aceptada||'',['','Aceptada','Rechazada','Pendiente'])}</div><div style="margin-top:10px">${area('texto','Intervención',x.texto,5)}</div>`
 };
 const TITLES={evol:'evolución',cultivos:'cultivo',farmacos:'fármaco',niveles:'nivel plasmático',pendientes:'pendiente',intervenciones:'intervención'};
 const NUEVO={evol:'Nueva evolución',cultivos:'Nuevo cultivo',farmacos:'Nuevo fármaco',niveles:'Nuevo nivel plasmático',pendientes:'Nuevo pendiente',intervenciones:'Nueva intervención'};
@@ -750,7 +751,7 @@ function openMore(){const b=(f,t)=>`<button type="button" onclick="dlg.close();$
   ${b('openSync()','☁ Sincronización')}${b('openPrivacy()','🔒 Privacidad (modo seudonimizado)')}
   ${b('openLock()','🔢 Bloqueo con PIN o Face ID')}${b('exportJSON()','⬇ Descargar respaldo')}
   ${b('pickFile()','⬆ Importar respaldo o CSV')}${b('exportCSV()','Exportar CSV (formato planilla)')}</div>
-  <p class="small">${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Aún no has descargado respaldos.'} ${persisted?'· Almacenamiento persistente activo':''} · Versión 9.2</p>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});}
+  <p class="small">${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Aún no has descargado respaldos.'} ${persisted?'· Almacenamiento persistente activo':''} · Versión 9.4</p>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});}
 document.getElementById('q').oninput=e=>{ui.q=e.target.value;renderList();};
 document.getElementById('filt').onchange=e=>{ui.filt=e.target.value;renderList();};
 document.getElementById('btnNew').onclick=addPatient;
@@ -1145,6 +1146,42 @@ const rndSeen=()=>RND.d===today()?RND.v:[];
 function rndMark(pid){if(RND.d!==today())RND={d:today(),v:[]};if(!RND.v.includes(pid))RND.v.push(pid);localStorage.setItem(RKEY,JSON.stringify(RND));}
 const actSorted=()=>db.patients.filter(p=>p.estado==='activo').sort((a,b)=>String(a.cama).localeCompare(String(b.cama),'es',{numeric:true}));
 const ATB_RX=/vanco|teico|linez|dapto|merop|imipen|ertap|tazo|piper|cef|cazavi|penici|ampi|amoxi|cloxa|oxaci|aztreo|amika|genta|tobra|cipro|levof|moxif|azitro|claritro|eritro|clinda|metron|cotrim|sulfam|tigec|doxic|minoc|colis|polimix|fosfom|rifam|isoniaz|etamb|pirazin|flucon|voricon|posacon|isavuc|anidula|caspof|micaf|anfoter|acicl|gancic|valgan|oselta|foscar|nitrofur|aztreon/;
+/* ================= Revisión de antimicrobianos (48-72 h y día 7) ================= */
+const drugKey=n=>deac(n).trim().split(/[\s,(]+/)[0];
+/* Registros seguidos del mismo fármaco (cambio de dosis) cuentan como un solo tratamiento */
+function atbCourse(p,f){const k=drugKey(f.nombre),ch=[f];let ini=f.inicio;
+  for(;;){const pv=p.farmacos.find(x=>!ch.includes(x)&&x.inicio&&x.fin&&drugKey(x.nombre)===k&&x.inicio<=ini&&days(x.fin,ini)<=1);if(!pv)break;ch.push(pv);ini=pv.inicio;}
+  return {ini,ch};}
+const REVN={2:'48-72 h',7:'día 7'};
+function atbDue(p){const seen=new Set();return activeDrugs(p).filter(f=>f.inicio&&ATB_RX.test(deac(f.nombre))).sort((a,b)=>b.inicio.localeCompare(a.inicio)).map(f=>{const k=drugKey(f.nombre);if(seen.has(k))return null;seen.add(k);
+  const {ini,ch}=atbCourse(p,f),d=days(ini),m=d>=7?7:d>=2?2:0;return m&&!ch.some(x=>x.rev&&x.rev[m])?{f,d,m,ini}:null;}).filter(Boolean);}
+const atbCult=(p,ini)=>p.cultivos.filter(c=>!c.fecha||days(c.fecha,ini)<=7).sort(byDateDesc);
+const cultTxt=c=>`${c.muestra||'Cultivo'}${c.fecha?' '+fmt(c.fecha):''}: ${c.resultado||'Pendiente'}${c.germen?' · '+c.germen:''}`;
+function atbAlert(p){const a=atbDue(p);if(!a.length)return '';
+  return `<div class="ralert atb"><b>⏱ Revisar antimicrobianos</b>${a.map(({f,d,m,ini})=>{const cs=atbCult(p,ini);return `<div class="row" style="margin-top:8px"><div style="flex:1;min-width:180px"><b>${esc(f.nombre)}</b> ${esc(f.dosis||'')} · d+${d} <span class="badge">${REVN[m]}</span><div class="small">${cs.length?esc(cs.slice(0,3).map(cultTxt).join(' | '))+(cs.length>3?` | y ${cs.length-3} más`:''):'Sin cultivos registrados'}</div></div><button type="button" onclick="atbReview('${p.id}','${f.id}',${m})">Revisar</button></div>`;}).join('')}</div>`;}
+const atbBadge=p=>{const n=atbDue(p).length;return n?`<span class="badge">⏱ Revisar ATB${n>1?' ×'+n:''}</span>`:'';};
+const REVD={mantener:['Mantener','Revisión de antimicrobiano'],ajustar:['Ajustar dosis','Ajuste de dosis'],desescalar:['Desescalar o cambiar','Desescalamiento'],suspender:['Suspender','Suspensión'],nc:['No corresponde (profilaxis u otro)','']};
+function atbReview(pid,fid,m){
+  const p=P(pid),f=p.farmacos.find(x=>x.id===fid);if(!f)return;const {ini}=atbCourse(p,f),d=days(ini),cs=atbCult(p,ini),c=calc(p);
+  const tr=['Leuc','RAN','PCR','PCT'].map(k=>{const v=[...p.labs].sort(byDateDesc).filter(l=>l.fecha&&num(l.v[k])!=null).slice(0,3).reverse();return v.length?`<div><b>${k}</b> ${v.map(l=>`${fmtN(num(l.v[k]))} <span class="small">(${fmt(l.fecha)})</span>`).join(' → ')}</div>`:'';}).join('');
+  openDlg(`Revisión ${REVN[m]} · ${f.nombre}`,`<div class="small">${esc(nm(p))} · cama ${esc(p.cama||'—')}</div>
+    <p style="margin:6px 0"><b>${esc(f.nombre)} ${esc(f.dosis||'')}</b> · inicio ${fmtY(ini)} · d+${d}${c.clcr!=null?` · ClCr ${c.clcr.toFixed(0)} mL/min`:''}</p>
+    <div class="grid g2"><div><label>Cultivos</label>${cs.map(x=>`<div>${esc(cultTxt(x))}${x.antibiograma?`<div class="small">${esc(x.antibiograma)}</div>`:''}${x.texto?`<div class="small">${esc(x.texto.slice(0,160))}</div>`:''}</div>`).join('')||'<span class="small">Sin cultivos registrados</span>'}</div>
+     <div><label>Tendencia</label>${tr||'<span class="small">Sin leucocitos, PCR ni procalcitonina con fecha</span>'}</div></div>
+    <div class="grid g2" style="margin-top:12px"><div><label>Decisión</label><select data-f="dec"><option value="">Elige…</option>${Object.entries(REVD).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select></div>${fld('com','Comentario (opcional)','','text','placeholder="Ej: cultivos negativos, afebril"')}</div>
+    <div id="rvX" hidden><label style="display:flex;gap:8px;color:var(--ink);margin-top:12px"><input type="checkbox" data-f="reg" style="width:auto"> Registrar como intervención</label>
+     <div id="rvA" style="margin-top:8px">${sel('ac','Resultado de la intervención','Pendiente',['Pendiente','Aceptada','Rechazada'])}</div>
+     <label id="rvF" style="display:flex;gap:8px;color:var(--ink);margin-top:12px"><input type="checkbox" data-f="fin" style="width:auto"> Ya se suspendió: poner término hoy</label></div>
+    <p id="rvE" role="alert" style="color:var(--bad)"></p>`,
+   {saveLabel:'Guardar revisión',onSave:v=>{if(!v.dec){document.getElementById('rvE').textContent='Elige una decisión.';return false;}
+     f.rev={...(f.rev||{}),[m]:{fecha:today(),dec:v.dec,com:v.com}};
+     if(v.reg&&v.dec!=='nc')p.intervenciones.push({id:uid(),fecha:today(),ts:Date.now(),tipo:REVD[v.dec][1],aceptada:v.ac,texto:`Revisión ${REVN[m]} de ${f.nombre}${f.dosis?' '+f.dosis:''} (d+${d}): ${REVD[v.dec][0].toLowerCase()}.${cs.length?' Cultivos: '+cs.slice(0,4).map(cultTxt).join('; ')+'.':''}${v.com?' '+v.com:''}`});
+     if(v.dec==='suspender'&&v.fin)f.fin=today();touch(p);toast(v.reg&&v.dec!=='nc'?'Revisión e intervención guardadas':'Revisión guardada');}});
+  const q=k=>dlg.querySelector(`[data-f=${k}]`);const sync=()=>{const x=q('dec').value;document.getElementById('rvX').hidden=!x||x==='nc';document.getElementById('rvF').style.display=x==='suspender'?'flex':'none';document.getElementById('rvA').hidden=!q('reg').checked;};
+  q('dec').onchange=()=>{q('reg').checked=!['','nc','mantener'].includes(q('dec').value);q('fin').checked=false;sync();};q('reg').onchange=sync;sync();
+}
+const revTxt=f=>Object.entries(f.rev||{}).map(([m,x])=>`✓ ${REVN[m]||m} (${fmt(x.fecha)}): ${(REVD[x.dec]||[x.dec])[0]}${x.com?' · '+x.com:''}`).join('\n');
+
 function startRound(pid){const a=actSorted();if(!a.length)return;const seen=rndSeen();ui.rid=pid||(a.find(p=>!seen.includes(p.id))||a[0]).id;ui.view='round';render();top0();}
 const top0=()=>{document.querySelector('main').scrollTop=0;};
 function roundGo(d){const a=actSorted();const i=a.findIndex(p=>p.id===ui.rid);if(d>0&&i>=0)rndMark(a[i].id);
@@ -1172,7 +1209,7 @@ function viewRound(){
      <div class="meta"><span>Día <b>${diaHosp(p)}</b></span>${p.edad?`<span><b>${esc(p.edad)}</b> años</span>`:''}${p.peso?`<span><b>${esc(p.peso)}</b> kg</span>`:''}<span>ClCr <b>${c.clcr!=null?c.clcr.toFixed(0):'—'}</b></span><span>CKD-EPI <b>${c.ckd!=null?c.ckd.toFixed(0):'—'}</b></span></div></div></div>
      ${p.alergias?`<div style="margin-top:8px"><span class="badge bad">⚠ Alergias: ${esc(p.alergias)}</span></div>`:''}
      <div style="margin-top:8px">${esc(firstLine(p.dg))}</div></div>
-   ${renalAlert(p)}
+   ${renalAlert(p)}${atbAlert(p)}
    <div class="row" style="margin-bottom:14px"><button onclick="addItem('${p.id}','evol')">+ Evolución</button><button onclick="addItem('${p.id}','intervenciones')">+ Intervención</button><button onclick="addItem('${p.id}','pendientes')">+ Pendiente</button><button onclick="scanLab('${p.id}')">📷 Exámenes</button></div>
    <div class="grid g2 rgrid"><div>
      <div class="card"><h3>Nuevo desde ayer</h3>${news.join('')||'<div class="small" style="margin-top:6px">Nada registrado desde ayer.</div>'}</div>
@@ -1259,7 +1296,7 @@ const LABDEF=[
  ['LDH',/deshidrogenasa lact|lactato desh|lactico desh|^ldh\b/,50,20000,'U/L'],
  ['CK',/creatin ?(fosfo)?[kq]u?inasa(?!.*mb)|^ck\b(?!.?mb)|^cpk\b/,5,200000,'U/L'],
  ['Hb',/^hemoglobina|^hb\b|^hgb\b/,3,22,'g/dL'],
- ['Leuc',/leucocitos|globulos blancos|^gb\b|^wbc\b|^leuc\b/,50,200000,'/µL'],
+ ['Leuc',/leucocitos|globulos blancos|^gb\b|^wbc\b|^leuc\b/,0,500000,'/µL'],
  ['RAN',/neutrofilos|^ran\b/,0,150000,'/µL'],
  ['PLQ',/plaquetas|^plq\b|^plt\b/,1,1500,'miles/µL'],
  ['BUN',/nitrogeno ureico|^bun\b|n\.? ureico/,2,250,'mg/dL'],
@@ -1291,6 +1328,8 @@ const LABDEF=[
  ['Tg',/trigliceridos|^tg\b/,10,10000,'mg/dL'],
  ['Amonio',/^amonio|amonemia/,5,1000,'µg/dL'],
  ['Ác. úrico',/acido urico|uricemia/,0.3,40,'mg/dL'],
+ ['Hto',/^hematocrito|^hto\b/,8,70,'%'],
+ ['pH',/^ph\b/,6.7,7.9,''],['pCO2',/^pco2\b/,8,150,'mmHg'],['pO2',/^po2\b/,15,600,'mmHg'],['HCO3',/^hco3\b|^bicarbonato/,3,60,'mmol/L'],['BE',/^be\b|^exceso de base/,-35,35,'mmol/L'],['SatO2',/^s[ao]?o2\b|^sat\.? ?o2/,20,100,'%'],
  ['Glicemia',/^glicemia|^glucemia|^glucosa/,10,1500,'mg/dL']];
 const INTK=['PLQ','Leuc','RAN','GOT','GPT','GGT','FA','LDH','CK','ProBNP','Troponina'];
 const NOLAB=/orina|urinari|glicosilad|a1c|corpuscular|\b[hv]cm\b|\bchcm\b|reticul|electrofor|indirecta|no conjugada|clearance|depuracion|virus|sars|influenza|micro ?albumin|liquido|\blcr\b|volumen plaq|gradiente/;
@@ -1301,9 +1340,18 @@ function parseNum(s,k){let t=s.replace(/\s/g,'');const lt=/^[<>]/.test(t)?t[0]:'
   else if(/[.,].*[.,]/.test(t))t=t.replace(/[.,](?=.*[.,])/g,'');
   const v=parseFloat(t.replace(',','.'));return isNaN(v)?null:{v,lt};}
 function parseLabs(lines){ // lines: [{t,c}] c = confianza 0-100 (o null si es texto digital)
-  const out=[],seen={};let urine=false;const nl=lines.map(l=>({raw:l.t.trim(),c:l.c,img:l.img,t:deac(l.t).replace(/[|_]/g,' ').replace(/\s+/g,' ').trim()})).filter(l=>l.t);
+  const out=[],seen={};let urine=false,venous=false,hd=null,hdi=0;const nl=lines.map(l=>({raw:l.t.trim(),c:l.c,img:l.img,w:l.w,t:deac(l.t).replace(/[|_]/g,' ').replace(/\s+/g,' ').trim()})).filter(l=>l.t);
   for(let i=0;i<nl.length;i++){
     const L=nl[i];if(!/\d/.test(L.t)){if(/orina|liquido|\blcr\b/.test(L.t))urine=true;else if(/hemogr|hemato|bioquim|quimica|coagul|sangre|suero|plasma|gases|electrolit|perfil|inmuno/.test(L.t))urine=false;}
+    if(/muestra|gases/.test(L.t)){if(/venos/.test(L.t))venous=true;else if(/arterial/.test(L.t))venous=false;}
+    /* fórmula diferencial en columnas: el RAN se arma con la posición de cada número bajo su encabezado */
+    if(L.w&&/segmentados/.test(L.t)&&/linfocitos|monocitos|basofilos/.test(L.t)){hd=L.w.filter(z=>/[a-z]{5}/.test(deac(z.s))).map(z=>({n:deac(z.s),x:(z.a+z.b)/2}));hdi=i;continue;}
+    if(hd&&L.w&&i-hdi<=6&&/^\W*10\s*[\^*]?\s*3?\s*\/\s*[uµμ]?l/.test(L.t)){
+      const g={};for(const z of L.w){const q=z.s.trim().match(/^\**\s*(\d+[.,]\d+)$/);if(!q)continue;const x=(z.a+z.b)/2;const h=hd.reduce((m,c)=>Math.abs(c.x-x)<Math.abs(m.x-x)?c:m);g[h.n]=parseFloat(q[1].replace(',','.'));}
+      const sg=Object.keys(g).find(k=>/segment/.test(k)),bc=Object.keys(g).find(k=>/bacilif/.test(k));hd=null;
+      if(sg&&!seen.RAN){const v=Math.round((g[sg]+(bc?g[bc]:0))*1000),wn=[];if(L.c!=null&&L.c<75)wn.push('lectura dudosa');if(v>150000)wn.push('valor poco plausible');
+        out.push(seen.RAN={k:'RAN',val:String(v),unit:'/µL',raw:`Segmentados ${g[sg]}${bc?' + baciliformes '+g[bc]:''} ×10³/µL`,img:L.img,notes:['pasado a /µL'],warn:wn});}
+      continue;}
     const name=L.t.replace(/^[^a-z]+/,'');if(NOLAB.test(name))continue;
     const def=LABDEF.find(d=>d[1].test(name));if(!def)continue;const [k,rx,lo,hi,unit]=def;
     const m=name.match(rx);let rest=name.slice(m.index+m[0].length).replace(/^[a-z]+/,'');let conf=L.c,raw=L.raw;
@@ -1314,12 +1362,13 @@ function parseLabs(lines){ // lines: [{t,c}] c = confianza 0-100 (o null si es t
     const unitTxt=rest;
     rest=rest.replace(/x?\s*10\s*[\^*e]+\s*\d+/g,' ').replace(/x\s*10\s?[369]\b/g,' ').replace(/\/\s*1[.,]73\s*m?\s*[2²]?/g,' ').replace(/mm\s?[23]\b/g,'mm').replace(/\bm2\b/g,' ');
     const refs=rest.match(/\d+[.,]\d+\s*(?:-|–|—|a|hasta)\s*\d+[.,]\d+/);const refDec=refs?Math.min(...refs[0].match(/\d+[.,](\d+)/g).map(z=>z.split(/[.,]/)[1].length)):0;
+    if(k==='BE')rest=rest.replace(/[-+]?\s*\d+[.,]\d+\s*-\s*[-+]\s*\d+[.,]\d+/,' ~ ');
     rest=rest.replace(/[<>]?\s*\d+(?:[.,]\d+)*\s*(?:-|–|—|\ba\b|hasta)\s*\d+(?:[.,]\d+)*/g,' ~ '); // rangos de referencia
     if(k==='RAN')rest=rest.replace(/\d+(?:[.,]\d+)*\s*%/g,' ');
     const nm1=rest.match(/[<>]?\s*\d+(?:[.,]\d+)*/);if(!nm1)continue;
     const before=rest.slice(0,nm1.index);if(/~/.test(before)&&/pendiente|rechaz|no inform/.test(rest))continue;
     if(/pendiente|rechazad|no informad|muestra coag/.test(before))continue;
-    const n=parseNum(nm1[0],k);if(!n)continue;let v=n.v;const notes=[];const warn=[];
+    const n=parseNum(nm1[0],k);if(!n)continue;let v=n.v;if(k==='BE'&&/-\s*$/.test(rest.slice(0,nm1.index)))v=-v;const notes=[];const warn=[];
     const e3=/10\s*[\^*e]*\s*3|miles|k\/u/.test(unitTxt);
     if(k==='PLQ'&&v>2000){v=v/1000;notes.push('pasado a miles');}
     if((k==='Leuc'||k==='RAN')&&v<200&&(e3||v<60)){v=Math.round(v*1000);notes.push('pasado a /µL');if(!e3)warn.push('la unidad no se leyó');}
@@ -1328,7 +1377,7 @@ function parseLabs(lines){ // lines: [{t,c}] c = confianza 0-100 (o null si es t
     if(k==='PCR'&&/mg\s*\/\s*dl/.test(unitTxt)){v=+(v*10).toFixed(1);notes.push(`${n.v} mg/dL pasado a mg/L`);}
     if(k==='Alb'&&/\bg\s*\/\s*l\b/.test(unitTxt)){v=+(v/10).toFixed(2);notes.push('g/L pasado a g/dL');}
     const vd=(nm1[0].split(/[.,]/)[1]||'').length;if(L.c!=null&&refDec&&!INTK.includes(k)&&vd!==refDec)warn.push(vd<refDec?'puede faltar una coma o un decimal':'decimales distintos a los del rango');
-    if(v<lo||v>hi)warn.push('valor poco plausible');if(conf!=null&&conf<75)warn.push('lectura dudosa');if(urine)warn.push('podría ser de orina o líquido');if(/~/.test(before))warn.push('apareció después del rango');
+    if(v<lo||v>hi)warn.push('valor poco plausible');if(conf!=null&&conf<75)warn.push('lectura dudosa');if(venous&&['pH','pCO2','pO2','HCO3','BE','SatO2'].includes(k))warn.push('muestra venosa');if(urine)warn.push('podría ser de orina o líquido');if(/~/.test(before))warn.push('apareció después del rango');
     const val=n.lt+String(v);
     if(seen[k]){if(seen[k].val!==val)seen[k].warn.push('también aparece '+val);continue;}
     out.push(seen[k]={k,val,unit,raw:raw.slice(0,110),img:L.img,notes,warn});
@@ -1380,7 +1429,7 @@ async function ocrCanvases(cs,prog){
   const w=await Tesseract.createWorker('spa',1,{workerPath:absU(LIBF.worker),corePath:absU(LIBF.core),langPath:absU('.').replace(/\/$/,''),workerBlobURL:false,cacheMethod:'none',gzip:true,errorHandler:()=>{},logger:m=>{if(m.status==='recognizing text')prog(`Leyendo… ${Math.round((step-1+m.progress)/tot*100)}%`);}});
   const read=async(c,crop)=>{step++;const r=await w.recognize(c,{rotateAuto:true},{text:true,blocks:true,imageGrey:!!crop});const out=[];let im=null;
     if(crop&&r.data.imageGrey){im=new Image();im.src=r.data.imageGrey;try{await im.decode();}catch(e){im=null;}}
-    for(const b of r.data.blocks||[])for(const pa of b.paragraphs)for(const l of pa.lines){const nums=l.words.filter(x=>/\d/.test(x.text)).slice(0,1);const o={t:l.text,c:Math.min(l.confidence,...nums.map(x=>x.confidence))};
+    for(const b of r.data.blocks||[])for(const pa of b.paragraphs)for(const l of pa.lines){const nums=l.words.filter(x=>/\d/.test(x.text)).slice(0,1);const o={t:l.text,c:Math.min(l.confidence,...nums.map(x=>x.confidence)),w:l.words.map(x=>({s:x.text,a:x.bbox.x0,b:x.bbox.x1}))};
       if(im&&/\d/.test(l.text)){const {x0,y0,x1,y1}=l.bbox;o.img=()=>{const h=y1-y0+16,k=Math.min(1,1100/(x1-x0+16)),q=document.createElement('canvas');q.width=(x1-x0+16)*k;q.height=h*k;const g=q.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,q.width,q.height);g.drawImage(im,x0-8,y0-8,x1-x0+16,h,0,0,q.width,q.height);return q.toDataURL('image/jpeg',.8);};}
       out.push(o);}
     return out;};
@@ -1397,7 +1446,7 @@ async function readPdf(file,prog){
   for(let i=1;i<=N;i++){prog(`Leyendo página ${i} de ${N}…`);const pg=await doc.getPage(i);const it=(await pg.getTextContent()).items.filter(x=>x.str&&x.str.trim());
     if(it.reduce((s,x)=>s+x.str.length,0)<40){const v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(3.2,2600/Math.max(v0.width,v0.height))});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;await pg.render({canvasContext:c.getContext('2d',{willReadFrequently:true}),viewport:v}).promise;imgs.push(c);continue;}
     const rows=[];for(const x of it){const y=x.transform[5],h=Math.abs(x.transform[3])||x.height||10;let r=rows.find(q=>Math.abs(q.y-y)<Math.max(2,h*.4));if(!r)rows.push(r={y,a:[]});r.a.push(x);}
-    rows.sort((a,b)=>b.y-a.y);for(const r of rows){r.a.sort((a,b)=>a.transform[4]-b.transform[4]);let s='',end=null;for(const x of r.a){const gap=end==null?0:x.transform[4]-end;s+=(end!=null&&gap>1?' ':'')+x.str;end=x.transform[4]+x.width;}lines.push({t:s,c:null});}}
+    rows.sort((a,b)=>b.y-a.y);for(const r of rows){r.a.sort((a,b)=>a.transform[4]-b.transform[4]);let s='',end=null;for(const x of r.a){const gap=end==null?0:x.transform[4]-end;s+=(end!=null&&gap>1?' ':'')+x.str;end=x.transform[4]+x.width;}lines.push({t:s,c:null,w:r.a.map(x=>({s:x.str,a:x.transform[4],b:x.transform[4]+x.width}))});}}
   const more=doc.numPages>N;await doc.destroy();return {lines,imgs,more};
 }
 function scanLab(pid){
@@ -1423,7 +1472,7 @@ function scanReview(pid,lines,ocr,more,two){
   if(!r.length){const el=document.getElementById('scS');if(el){el.textContent='No reconocí ningún examen. Prueba con una foto más nítida, el PDF original o pegando el texto.';el.style.color='var(--bad)';}const f=document.getElementById('scF');if(f){f.disabled=false;f.value='';}return;}
   /* si el paciente ya usa "F" para fósforo, se respeta */
   if(p.labs.some(l=>l.v.F!=null)&&!p.labs.some(l=>l.v.P!=null))r.forEach(x=>{if(x.k==='P')x.k='F';});
-  for(const x of r){const l=lastLab(p,x.k);x.prev=l;const v=num(x.val);if(l&&l.v&&v!=null&&(v/l.v>=4||v/l.v<=.25))x.warn.push('muy distinto al anterior');x.on=!x.warn.length&&(db.labList.includes(x.k)||p.labs.some(z=>z.v[x.k]!=null));}
+  for(const x of r){const l=lastLab(p,x.k);x.prev=l;const v=num(x.val);if(l&&l.v&&v!=null&&(v/l.v>=4||v/l.v<=.25))x.warn.push('muy distinto al anterior');const known=db.labList.includes(x.k)||p.labs.some(z=>z.v[x.k]!=null);if(!known)x.notes.unshift('Examen nuevo: márcalo si lo quieres seguir');x.on=!ocr&&!x.warn.length&&known;}
   const f=dt.best?dt.best.f:today(),h=dt.best?dt.best.h:'';
   openDlg('Revisa antes de guardar · '+nm(p),`
     <div class="banner ${mt.s==='ok'?'okb':mt.s==='bad'?'badb':''}">${mt.s==='ok'?'✓':'⚠'} ${esc(mt.m)}</div>
@@ -1432,7 +1481,7 @@ function scanReview(pid,lines,ocr,more,two){
     ${more?'<div class="banner">Se leyeron solo las primeras 12 páginas.</div>':''}
     <div class="grid g2">${fld('fecha','Fecha de toma',f,'date')}${fld('hora','Hora (opcional)',h,'time')}</div>
     ${dt.best?'':'<p class="small" style="color:var(--warn)">No encontré la fecha en el documento: puse la de hoy. Corrígela si no corresponde.</p>'}
-    <p class="small">${ocr?'Compara cada valor con su recorte de la imagen: <b>una foto puede confundir comas y números</b>.':'Compara cada valor con el documento.'} Los que tienen aviso quedan sin marcar.</p>
+    <p class="small">${ocr?'<b>Una foto puede confundir comas y números sin que la app lo note.</b> Compara cada valor con su recorte y marca solo los que estén correctos. Si tienes el PDF original, úsalo: es mucho más exacto.':'Compara cada valor con el documento. Los que tienen aviso quedan sin marcar.'}</p>
     ${r.map((x,i)=>`<div class="srow ${x.warn.length?'w':''}"><input type="checkbox" data-i="${i}" ${x.on?'checked':''} aria-label="Guardar ${esc(x.k)}"><b>${esc(x.k)}</b><input data-v="${i}" value="${esc(x.val)}" inputmode="decimal" aria-label="Valor de ${esc(x.k)}"><span class="small">${esc(x.unit)}${x.prev?`<br>antes ${fmtN(x.prev.v)}`:''}</span><div class="small sraw">${x.warn.length?`<b class="sw">⚠ ${esc(x.warn.join(' · '))}</b><br>`:''}${x.notes.length?esc(x.notes.join(' · '))+'<br>':''}${x.img?`<img class="scrop" src="${x.img()}" alt="Leído: ${esc(x.raw)}">`:`Leído: “${esc(x.raw)}”`}</div></div>`).join('')}
     <p id="scE" role="alert" style="color:var(--bad)"></p>`,
    {saveLabel:'Guardar marcados',onSave:v=>{const er=m=>{document.getElementById('scE').textContent=m;return false;};
