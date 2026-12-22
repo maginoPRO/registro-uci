@@ -173,7 +173,7 @@ dialog::backdrop{background:rgba(10,14,25,.45)}
 body.locked .app,body.locked .bottom-nav,body.locked #dlg,body.locked .toast,body.covered .app,body.covered .bottom-nav,body.covered #dlg{visibility:hidden}
 body.locked #dlg *,body.covered #dlg *,body.locked .app *,body.covered .app *{visibility:hidden}
 .ralert{background:var(--bad-soft);border-left:4px solid var(--bad);border-radius:0 var(--radius) var(--radius) 0;padding:10px 14px;margin-bottom:14px}
-.ralert.upx{background:var(--accent-soft);border-left-color:var(--accent)}
+.ralert.upx{background:var(--ok-soft);border-left-color:var(--ok)}
 .rbar{margin-bottom:14px}.rbar button:disabled{opacity:.4}
 .ldls{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ldl{padding:4px 8px;font-size:13px}.ldl .k{color:var(--muted)}
 .rgrid{align-items:start}.rgrid>div{min-width:0}
@@ -750,7 +750,7 @@ function openMore(){const b=(f,t)=>`<button type="button" onclick="dlg.close();$
   ${b('openSync()','☁ Sincronización')}${b('openPrivacy()','🔒 Privacidad (modo seudonimizado)')}
   ${b('openLock()','🔢 Bloqueo con PIN o Face ID')}${b('exportJSON()','⬇ Descargar respaldo')}
   ${b('pickFile()','⬆ Importar respaldo o CSV')}${b('exportCSV()','Exportar CSV (formato planilla)')}</div>
-  <p class="small">${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Aún no has descargado respaldos.'} ${persisted?'· Almacenamiento persistente activo':''} · Versión 9.1</p>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});}
+  <p class="small">${db.lastBackup?'Último respaldo: '+fmtY(db.lastBackup.slice(0,10)):'Aún no has descargado respaldos.'} ${persisted?'· Almacenamiento persistente activo':''} · Versión 9.2</p>`,{saveLabel:'Cerrar',noCancel:true,onSave:()=>{}});}
 document.getElementById('q').oninput=e=>{ui.q=e.target.value;renderList();};
 document.getElementById('filt').onchange=e=>{ui.filt=e.target.value;renderList();};
 document.getElementById('btnNew').onclick=addPatient;
@@ -1122,20 +1122,22 @@ const deac=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 /* A igual edad, sexo y peso, el ClCr cambia en proporción inversa a la creatinina: por eso funciona aunque falten datos. */
 function renalChange(p){
   const ls=[...p.labs].sort(byDateDesc).filter(l=>num(l.v.Crea)>0);const cur=ls[0];if(!cur||!cur.fecha||days(cur.fecha)>5)return null;
-  const c1=num(cur.v.Crea);let best=null;
-  for(const l of ls.slice(1)){if(l.fecha?days(l.fecha,cur.fecha)>7:l.previo!==1)continue;
-    const pct=(num(l.v.Crea)/c1-1)*100;if(!best||Math.abs(pct)>Math.abs(best.pct))best={pct,ref:l};}
-  if(!best||Math.abs(best.pct)<25)return null;
-  return {...best,cur,c0:num(best.ref.v.Crea),c1,g0:labVal(p,best.ref,DK_CG),g1:labVal(p,cur,DK_CG),down:best.pct<0,seen:p.renalOk===cur.id+':'+c1};
+  const c1=num(cur.v.Crea);let hi=null,lo=null; /* creatinina más alta y más baja de los últimos 7 días (i=0: control más reciente) */
+  ls.slice(1).forEach((l,i)=>{if(l.fecha?days(l.fecha,cur.fecha)>7:l.previo!==1)return;const q={ref:l,i,c:num(l.v.Crea)};q.pct=(q.c/c1-1)*100;if(!hi||q.c>hi.c)hi=q;if(!lo||q.c<lo.c)lo=q;});
+  const worse=lo&&lo.pct<=-25?lo:null,better=hi&&hi.pct>=25?hi:null;if(!worse&&!better)return null;
+  /* si hubo ambos cambios, manda el más reciente: así una recaída nunca se muestra como mejoría */
+  const best=worse&&better?(worse.i<better.i?worse:better):worse||better,down=best===worse;
+  if(!down&&!activeDrugs(p).some(f=>RENAL_RX.test(deac(f.nombre))))return null; /* mejoró y no hay dosis que revisar: no molesta */
+  return {pct:best.pct,ref:best.ref,cur,c0:best.c,c1,partial:!down&&worse?lo.c:null,g0:labVal(p,best.ref,DK_CG),g1:labVal(p,cur,DK_CG),down,seen:p.renalOk===cur.id+':'+c1};
 }
 function renalAlert(p){
   const r=renalChange(p);if(!r||r.seen)return '';const dr=activeDrugs(p),ren=dr.filter(f=>RENAL_RX.test(deac(f.nombre))),oth=dr.filter(f=>!ren.includes(f));
-  return `<div class="ralert ${r.down?'':'upx'}"><div class="row"><b>${r.down?'⚠ Función renal bajó':'↗ Función renal subió'} ${Math.abs(r.pct).toFixed(0)}%</b><span class="spacer"></span><button type="button" onclick="renalSeen('${p.id}')">Marcar revisado</button></div>
+  return `<div class="ralert ${r.down?'':'upx'}"><div class="row"><b>${r.down?'⚠ Función renal bajó':'✓ Función renal mejoró'} ${Math.abs(r.pct).toFixed(0)}%</b><span class="spacer"></span><button type="button" onclick="renalSeen('${p.id}')">Marcar revisado</button></div>
     <div>Creatinina ${fmtN(r.c0)} → <b>${fmtN(r.c1)}</b> (${r.ref.fecha?fmt(r.ref.fecha):'control previo'} → ${fmt(r.cur.fecha)})${r.g0!=null&&r.g1!=null?` · ClCr ${r.g0} → <b>${r.g1}</b> mL/min`:''}</div>
-    ${dr.length?`<div style="margin-top:4px">${ren.length?`Revisa dosis: <b>${ren.map(f=>esc(f.nombre+(f.dosis?' '+f.dosis:''))).join(' · ')}</b>`:''}${oth.length?`<div class="small">Otros en curso: ${oth.map(f=>esc(f.nombre)).join(' · ')}</div>`:''}</div>`:'<div class="small">Sin fármacos en curso registrados.</div>'}</div>`;
+    ${dr.length?`<div style="margin-top:4px">${r.partial!=null?`<div>Aún no vuelve a su valor previo (creatinina ${fmtN(r.partial)}).</div>`:''}${ren.length?`${r.down?'Revisa dosis':'Revisa si la dosis quedó baja'}: <b>${ren.map(f=>esc(f.nombre+(f.dosis?' '+f.dosis:''))).join(' · ')}</b>`:''}${oth.length?`<div class="small">Otros en curso: ${oth.map(f=>esc(f.nombre)).join(' · ')}</div>`:''}</div>`:'<div class="small">Sin fármacos en curso registrados.</div>'}</div>`;
 }
 function renalSeen(pid){const p=P(pid),r=renalChange(p);if(r){p.renalOk=r.cur.id+':'+r.c1;touch(p);render();}}
-const renalBadge=p=>{const r=renalChange(p);return r&&!r.seen?`<span class="badge bad">Renal ${r.down?'↓':'↑'}${Math.abs(r.pct).toFixed(0)}%</span>`:'';};
+const renalBadge=p=>{const r=renalChange(p);return r&&!r.seen?`<span class="badge ${r.down?'bad':'ok'}">${r.down?'Renal ↓':'Renal mejoró '}${Math.abs(r.pct).toFixed(0)}%</span>`:'';};
 /* ================= Vista de visita ================= */
 const RKEY='registro-uci-visita';
 let RND={d:'',v:[]};try{RND=JSON.parse(localStorage.getItem(RKEY))||RND;}catch(e){}
